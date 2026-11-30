@@ -1,0 +1,3418 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>工数配置データ管理アプリ（AI自動読取＆Excel蓄積）</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (XLSX Export) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <!-- PDF.js (PDF Rendering) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Custom scrollbar for wide data tables */
+    .table-container::-webkit-scrollbar {
+      height: 8px;
+      width: 8px;
+    }
+    .table-container::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    .table-container::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .table-container::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .cell-input:focus {
+      outline: none;
+      box-shadow: 0 0 0 2px #3b82f6;
+      background-color: #eff6ff;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="bg-blue-600 p-2 rounded-lg shadow-inner shrink-0">
+          <i data-lucide="clipboard-check" class="w-6 h-6 text-white"></i>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-xl font-bold tracking-tight truncate">工数配置データ 管理・AI読取システム</h1>
+            <span id="appVersionBadge" class="px-2 py-0.5 text-[11px] font-mono font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30 rounded-full shrink-0" title="現在のアプリバージョン">v1.20</span>
+          </div>
+          <p class="text-xs text-slate-400 hidden md:block">手書き表（画像・PDF・Apple Pencil手書きシート）AI読取・数値直接入力・基準検算・社内サーバー直接保存対応</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <span id="storedDaysBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-slate-800 text-blue-300 border border-slate-700">
+          <i data-lucide="database" class="w-3.5 h-3.5"></i>
+          <span>蓄積: 2日分</span>
+        </span>
+        <button type="button" onclick="openStaffRankModal()" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold px-2.5 py-2 rounded-lg transition cursor-pointer" title="作業者ごとの難易度（S〜E）と基準工数を編集">
+          <i data-lucide="award" class="w-3.5 h-3.5 text-amber-300"></i>
+          <span class="hidden md:inline">作業者設定</span>
+        </button>
+        <button type="button" onclick="openServerSyncModal()" id="serverSyncHeaderBtn" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold px-2.5 py-2 rounded-lg transition cursor-pointer" title="社内サーバー上のデータファイル（JSON）と直接連携・自動上書き保存">
+          <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span class="hidden md:inline">サーバー連携</span>
+          <span id="serverSyncStatusBadge" class="px-1.5 py-0.5 text-[10px] rounded bg-slate-700 text-slate-300 font-bold">ローカル</span>
+        </button>
+        <button type="button" onclick="openApiKeyModal()" id="apiKeyHeaderBtn" class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold px-2.5 py-2 rounded-lg transition cursor-pointer" title="ローカルブラウザ用のGemini APIキー設定">
+          <i data-lucide="key-round" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span class="hidden md:inline">API設定</span>
+          <span id="apiKeyStatusBadge" class="px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-300 font-bold">未設定</span>
+        </button>
+        <button type="button" onclick="exportJsonBackup()" class="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-2.5 py-2 rounded-lg transition cursor-pointer" title="蓄積データをJSON形式でバックアップ保存">
+          <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-sky-400"></i>
+          <span class="hidden lg:inline">JSON保存</span>
+        </button>
+        <button type="button" onclick="triggerGlobalJsonImport(false)" class="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-2.5 py-2 rounded-lg transition cursor-pointer" title="JSONバックアップからデータを復元">
+          <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-indigo-400"></i>
+          <span class="hidden lg:inline">復元</span>
+        </button>
+        <input type="file" id="globalJsonFileInput" accept=".json,application/json,text/plain,*/*" class="hidden" onchange="handleGlobalJsonFileSelected(event)">
+        <button type="button" onclick="downloadIpadWeblocLauncher()" class="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-2.5 py-2 rounded-lg transition cursor-pointer" title="iPadのファイルアプリから1タップで起動できるショートカット（.webloc）を保存">
+          <i data-lucide="tablet" class="w-3.5 h-3.5 text-pink-400"></i>
+          <span class="hidden xl:inline">iPad起動ファイル</span>
+        </button>
+        <button type="button" onclick="downloadAppHtml()" class="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium px-2.5 py-2 rounded-lg transition cursor-pointer" title="このアプリ自体をHTMLファイルとしてPCに保存">
+          <i data-lucide="file-code-2" class="w-3.5 h-3.5 text-violet-400"></i>
+          <span class="hidden xl:inline">HTML保存</span>
+        </button>
+        <button type="button" onclick="exportToExcel()" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg shadow transition cursor-pointer">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>.XLSX出力</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification Toast Area -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- Main Navigation Tabs -->
+    <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3 mb-6">
+      <button type="button" id="tab-scan" onclick="switchTab('scan')" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition bg-blue-600 text-white shadow-sm cursor-pointer">
+        <i data-lucide="camera" class="w-4 h-4"></i>
+        <span>1. 画像・PDF読取＆検算</span>
+      </button>
+      <button type="button" id="tab-accumulated" onclick="switchTab('accumulated')" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer">
+        <i data-lucide="table" class="w-4 h-4"></i>
+        <span>2. 蓄積データ一覧（パターン1）</span>
+      </button>
+      <button type="button" id="tab-summary" onclick="switchTab('summary')" class="tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+        <span>3. 日別集計サマリー</span>
+      </button>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: PHOTO & PDF SCAN & INTERACTIVE CONFIRMATION                  -->
+    <!-- =================================================================== -->
+    <section id="view-scan" class="space-y-6">
+
+      <!-- Top Control & Rules Info Banner -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 text-xs font-bold bg-blue-100 text-blue-800 rounded">画像・PDF・複数日一括読取対応</span>
+            <h2 class="text-base font-bold text-slate-800">手書き工数表（写真 / スキャンPDF）のアップロード＆AI解析</h2>
+          </div>
+          <p class="text-xs sm:text-sm text-slate-600">
+            井波〜土野：<strong class="text-slate-800">1コマ110（4コマ440）</strong> ／ 川口：<strong class="text-slate-800">1コマ80（4コマ320）</strong> 基準で自動補正。A4複数日まとめスキャンや複数ページPDFも読み取れます。
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="openPencilPadModal('draw')" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg shadow cursor-pointer transition">
+            <i data-lucide="pen-tool" class="w-4 h-4"></i>
+            <span>Apple Pencil 手書きシート</span>
+          </button>
+          <button type="button" onclick="openPencilPadModal('numeric')" class="inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg shadow cursor-pointer transition">
+            <i data-lucide="keyboard" class="w-4 h-4"></i>
+            <span>数値入力シート</span>
+          </button>
+          <label class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2.5 rounded-lg shadow cursor-pointer transition">
+            <i data-lucide="file-up" class="w-4 h-4"></i>
+            <span>画像 / PDFを選択</span>
+            <input type="file" id="imageInput" accept="image/*,application/pdf,.pdf" class="hidden" onchange="handleFileUpload(event)">
+          </label>
+          <button type="button" onclick="resetEditorToBlank()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-3.5 py-2.5 rounded-lg transition cursor-pointer">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            <span>新規空欄セット</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Split Workspace: Document Preview & Editable Verification Table -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+        <!-- Left Column: Image/PDF Preview & AI Status -->
+        <div class="xl:col-span-4 bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-sm font-bold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="file-scan" class="w-4 h-4 text-blue-600"></i>
+              <span id="previewHeaderLabel">スキャン画像 / PDFプレビュー</span>
+            </h3>
+            <div class="flex items-center gap-2">
+              <button type="button" id="zoomToggleBtn" onclick="toggleImageZoom()" class="hidden text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 px-2 py-1 rounded flex items-center gap-1 cursor-pointer" title="拡大・縮小切替">
+                <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+                <span id="zoomBtnText">拡大</span>
+              </button>
+              <button type="button" id="reanalyzeBtn" onclick="analyzeCurrentImage()" disabled class="hidden text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 px-2.5 py-1 rounded disabled:opacity-40 flex items-center gap-1 cursor-pointer">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>AIで自動読み取り</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- PDF Multi-Page Controls -->
+          <div id="pdfControlsBar" class="hidden bg-slate-100 border border-slate-200 rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="changePdfPage(-1)" id="pdfPrevBtn" class="p-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded text-slate-700 disabled:opacity-40 cursor-pointer" title="前のページ">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <span id="pdfPageIndicator" class="text-xs font-bold text-slate-800 px-2">1 / 1 ページ</span>
+              <button type="button" onclick="changePdfPage(1)" id="pdfNextBtn" class="p-1.5 bg-white hover:bg-slate-50 border border-slate-300 rounded text-slate-700 disabled:opacity-40 cursor-pointer" title="次のページ">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <button type="button" onclick="analyzeCurrentImage()" class="text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1.5 rounded shadow-xs transition cursor-pointer flex items-center gap-1">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>このページを読取</span>
+            </button>
+          </div>
+
+          <!-- Dropzone / Image Display -->
+          <div id="dropZone" onclick="handleDropzoneClick(event)" class="relative border-2 border-dashed border-slate-300 hover:border-blue-400 rounded-xl bg-slate-50 min-h-[260px] flex flex-col items-center justify-center p-4 text-center cursor-pointer transition overflow-auto max-h-[520px] group">
+            <div id="uploadPlaceholder" class="space-y-2">
+              <div class="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto group-hover:scale-110 transition">
+                <i data-lucide="file-up" class="w-6 h-6"></i>
+              </div>
+              <p class="text-sm font-semibold text-slate-700">クリックまたはドラッグ＆ドロップ</p>
+              <p class="text-xs text-slate-500">手書きの配置表（PDF / JPG / PNG / HEIC）をアップロードすると自動で数字を読み取ります</p>
+            </div>
+            <img id="previewImage" src="" alt="スキャンプレビュー" class="hidden max-h-[420px] w-auto object-contain rounded-lg shadow-sm transition-all">
+
+            <!-- Loading Overlay -->
+            <div id="aiLoadingOverlay" class="hidden absolute inset-0 bg-slate-900/80 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 z-20">
+              <div class="w-10 h-10 border-4 border-blue-400 border-t-transparent rounded-full animate-spin mb-3"></div>
+              <p id="aiLoadingTitle" class="text-sm font-bold">AIが表の数字と矢印を解析中...</p>
+              <p id="aiLoadingSubtext" class="text-xs text-slate-300 mt-1">画像を最適化して高速読取を実行しています（0秒経過）</p>
+              <button type="button" onclick="cancelAiAnalysis()" class="mt-3 px-3 py-1 text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/30 rounded-lg transition cursor-pointer">
+                処理を中断する
+              </button>
+            </div>
+          </div>
+
+          <!-- A4 8-Day Sheet Split-Scan Helper -->
+          <div id="splitScanActionBox" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-3 space-y-2">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
+              <i data-lucide="columns-2" class="w-4 h-4 text-indigo-600"></i>
+              <span>A4まとめシート（左右2列・8日分）専用モード</span>
+            </div>
+            <p class="text-[11px] text-indigo-800 leading-relaxed">
+              左右に表が並んでいる場合は「左右分割して読取」を使うと、文字を拡大した状態で1列ずつ確実に読み取れます。
+            </p>
+            <button type="button" onclick="analyzeSplitLeftRight()" class="w-full inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2 px-3 rounded-lg shadow-xs transition cursor-pointer">
+              <i data-lucide="split-square-horizontal" class="w-4 h-4"></i>
+              <span>左右に分割して8日分を順番に読取</span>
+            </button>
+          </div>
+
+          <!-- AI Detection Notes -->
+          <div id="aiNotesBox" class="hidden bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900 space-y-1">
+            <div class="font-bold flex items-center gap-1 text-amber-800">
+              <i data-lucide="info" class="w-3.5 h-3.5"></i>
+              <span>AI読取・基準値補正メモ</span>
+            </div>
+            <p id="aiNotesText" class="leading-relaxed whitespace-pre-line"></p>
+          </div>
+        </div>
+
+        <!-- Right Column: Interactive Verification Matrix -->
+        <div class="xl:col-span-8 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+
+          <!-- Multi-Day Batch Selector Bar -->
+          <div id="multiDayBatchBar" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-3.5 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 text-indigo-900">
+                <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
+                <span id="multiDayCountLabel" class="text-xs sm:text-sm font-bold">シート内から複数日分のデータを検出しました</span>
+              </div>
+              <button type="button" onclick="saveAllDetectedDaysToStorage()" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg shadow-xs transition cursor-pointer">
+                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                <span>検出した全日程を一括登録</span>
+              </button>
+            </div>
+            <div id="multiDayTabsContainer" class="flex flex-wrap gap-1.5">
+              <!-- Day switcher pills injected via JS -->
+            </div>
+          </div>
+
+          <!-- Date & Save Controls -->
+          <div class="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-100">
+            <div class="flex flex-wrap items-center gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">日付</label>
+                <input type="date" id="editDate" onchange="updateDayOfWeekFromDate()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:outline-none">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">曜日</label>
+                <select id="editDayOfWeek" onchange="syncEditorHeaderToBatch()" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-800 focus:border-blue-500 focus:outline-none">
+                  <option value="月">月</option>
+                  <option value="火">火</option>
+                  <option value="水">水</option>
+                  <option value="木">木</option>
+                  <option value="金">金</option>
+                  <option value="土">土</option>
+                  <option value="日">日</option>
+                </select>
+              </div>
+              <!-- P3 (Overtime Slot) Toggle Control -->
+              <div class="pt-4 sm:pt-5 flex items-center gap-1.5">
+                <button type="button" id="toggleEditorP3Btn" onclick="toggleEditorP3Visibility()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 transition cursor-pointer" title="普段は非表示のP3（17:00-19:00）残業枠を表示/非表示にします">
+                  <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                  <span>＋ P3（残業枠）を表示</span>
+                </button>
+                <button type="button" id="clearEditorP3Btn" onclick="setP3ZeroAndHide()" class="hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition cursor-pointer" title="P3をすべて0に戻して非表示にします">
+                  <span>0に戻して閉じる</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="saveCurrentGridToStorage()" class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-sm font-bold px-4 py-2 rounded-lg shadow transition cursor-pointer">
+                <i data-lucide="save" class="w-4 h-4"></i>
+                <span>この1日分を蓄積データに登録</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Helper Tip -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg">
+            <span>※ セルをクリックして直接数値を修正できます。継続ロットは <code class="bg-white px-1.5 py-0.5 rounded border border-slate-200 font-bold text-slate-700">↓</code> と入力してください。</span>
+            <span id="editorTotalSummary" class="font-bold text-slate-700">日計: 0</span>
+          </div>
+
+          <!-- Editable Matrix Table -->
+          <div class="table-container overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-center border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr id="editorStaffHeaderRow" class="bg-slate-800 text-white">
+                  <th class="py-2 px-2 border-r border-slate-700 sticky left-0 bg-slate-800 z-10 w-24">枠 / 時間</th>
+                  <!-- Staff Headers injected via JS -->
+                  <th class="py-2 px-2 bg-slate-900 text-slate-200 w-16">枠計</th>
+                </tr>
+                <tr id="staffMetaRow" class="bg-slate-100 text-[11px] text-slate-600 border-b border-slate-200">
+                  <th class="py-1 px-2 border-r border-slate-200 sticky left-0 bg-slate-100 z-10 font-medium">基準(1枠/日)</th>
+                  <!-- Staff Targets injected via JS -->
+                  <th id="editor-target-grand-total" class="py-1 px-2 font-semibold text-slate-700">5,160</th>
+                </tr>
+              </thead>
+              <tbody id="editorTableBody" class="divide-y divide-slate-200">
+                <!-- Rows A5..P3 injected via JS -->
+              </tbody>
+              <tfoot>
+                <tr id="editorFooterTotals" class="bg-slate-50 font-bold border-t-2 border-slate-300">
+                  <td class="py-2.5 px-2 border-r border-slate-200 sticky left-0 bg-slate-100 z-10 text-slate-800">個人日計</td>
+                  <!-- Live column totals injected via JS -->
+                </tr>
+                <tr id="editorFooterDiffs" class="bg-white text-xs font-semibold border-t border-slate-200">
+                  <td class="py-1.5 px-2 border-r border-slate-200 sticky left-0 bg-slate-50 z-10 text-slate-500">基準差</td>
+                  <!-- Live diff vs 440/320 injected via JS -->
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: ACCUMULATED DATA LIST (PATTERN 1)                            -->
+    <!-- =================================================================== -->
+    <section id="view-accumulated" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-800">蓄積データ一覧（パターン1：現場シート再現型）</h2>
+          <p class="text-xs sm:text-sm text-slate-500">日付・曜日・枠ごとに時系列で蓄積されています。「編集」を押すと読取・編集画面に呼び出して修正できます。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="accumulatedP3ModeBtn" onclick="cycleAccumulatedP3Mode()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs sm:text-sm font-medium px-3 py-2 rounded-lg transition cursor-pointer" title="P3（17:00-19:00）の表示ルールを切替">
+            <i data-lucide="eye" class="w-4 h-4 text-slate-500"></i>
+            <span id="accumulatedP3ModeLabel">P3（残業枠）: 自動（稼働日のみ）</span>
+          </button>
+          <select id="filterDateSelect" onchange="renderAccumulatedTable()" class="border border-slate-300 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white">
+            <option value="ALL">すべての日付を表示</option>
+          </select>
+          <button type="button" onclick="exportToExcel()" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg shadow-xs transition cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            <span>Excelダウンロード</span>
+          </button>
+          <button type="button" onclick="confirmResetSampleData()" class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium px-3 py-2 rounded-lg transition cursor-pointer" title="12/1・12/2の初期サンプルデータに戻す">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>初期データ復元</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Pattern 1 Full Table -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="table-container overflow-x-auto max-h-[65vh]">
+          <table class="w-full text-center border-collapse text-xs sm:text-sm whitespace-nowrap">
+            <thead class="sticky top-0 z-20">
+              <tr class="bg-slate-800 text-white">
+                <th class="py-2.5 px-3 border-r border-slate-700">日付</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">曜</th>
+                <th class="py-2.5 px-2.5 border-r border-slate-700">枠</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">井波</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">岡田</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">塚田</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">針原</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">西村</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">山本</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">ギア</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">橋野</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">中西</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">ルディ</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">土野</th>
+                <th class="py-2.5 px-2 border-r border-slate-700 bg-slate-700">川口</th>
+                <th class="py-2.5 px-3 border-r border-slate-700 bg-slate-900">枠計</th>
+                <th class="py-2.5 px-3 bg-slate-800">操作</th>
+              </tr>
+            </thead>
+            <tbody id="accumulatedTableBody" class="divide-y divide-slate-200">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: DAILY SUMMARY VIEW                                           -->
+    <!-- =================================================================== -->
+    <section id="view-summary" class="hidden space-y-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-slate-800">日別集計サマリー（個人別日計＆基準比較）</h2>
+          <p class="text-xs sm:text-sm text-slate-500">各日の個人合計工数（基準：井波〜土野 440 ／ 川口 320）と全体の生産工数推移を確認できます。</p>
+        </div>
+        <button type="button" onclick="exportToExcel()" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg shadow-xs transition cursor-pointer self-start sm:self-auto">
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          <span>サマリー付きExcel出力</span>
+        </button>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="table-container overflow-x-auto">
+          <table class="w-full text-center border-collapse text-xs sm:text-sm whitespace-nowrap">
+            <thead>
+              <tr class="bg-slate-800 text-white">
+                <th class="py-2.5 px-3 border-r border-slate-700">日付</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">曜</th>
+                <th class="py-2.5 px-2.5 border-r border-slate-700">稼働</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">井波</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">岡田</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">塚田</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">針原</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">西村</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">山本</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">ギア</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">橋野</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">中西</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">ルディ</th>
+                <th class="py-2.5 px-2 border-r border-slate-700">土野</th>
+                <th class="py-2.5 px-2 border-r border-slate-700 bg-slate-700">川口</th>
+                <th class="py-2.5 px-3 border-r border-slate-700 bg-slate-900">日計</th>
+                <th id="summary-target-header" class="py-2.5 px-3 bg-slate-900">基準差(5,160)</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTableBody" class="divide-y divide-slate-200">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Custom Confirmation Modal (Replaces window.confirm) -->
+  <div id="confirmModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="p-2 bg-amber-100 text-amber-700 rounded-lg shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 id="confirmModalTitle" class="text-base font-bold text-slate-900">確認</h3>
+          <p id="confirmModalMessage" class="text-sm text-slate-600 mt-1"></p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeConfirmModal()" class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">キャンセル</button>
+        <button type="button" id="confirmModalActionBtn" class="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition cursor-pointer">実行する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini API Key Settings Modal -->
+  <div id="apiKeyModal" onclick="if(event.target === this) closeApiKeyModal()" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 bg-blue-100 text-blue-700 rounded-lg shrink-0">
+            <i data-lucide="key-round" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Gemini APIキー設定（ローカルブラウザ用）</h3>
+            <p class="text-xs text-slate-500">手書き画像・PDF・手書きシートのAI自動読み取りに使用します</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeApiKeyModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="apiKeyGuidanceBanner" class="hidden bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-900">
+        ローカル環境でAI自動読み取りを行うには、Google AI Studioで取得したGemini APIキーの入力が必要です。
+      </div>
+
+      <div class="space-y-2">
+        <label for="geminiApiKeyInput" class="block text-xs font-bold text-slate-700">Gemini API キー</label>
+        <div class="relative flex items-center">
+          <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy..." class="w-full border border-slate-300 rounded-lg pl-3 pr-10 py-2 text-sm font-mono text-slate-800 focus:border-blue-500 focus:outline-none">
+          <button type="button" onclick="toggleApiKeyVisibility()" class="absolute right-2.5 text-slate-400 hover:text-slate-600 p-1 cursor-pointer" title="表示/非表示の切替">
+            <i id="apiKeyEyeIcon" data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          ※ 入力したAPIキーはお使いのPCブラウザ内（<code class="bg-slate-100 px-1 rounded">localStorage</code>）にのみ保存され、外部サーバーへ送信・保存されることはありません。
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="clearSavedApiKey()" class="px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition cursor-pointer">
+          保存キーをクリア
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeApiKeyModal()" class="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">
+            閉じる
+          </button>
+          <button type="button" onclick="saveApiKeyFromModal()" class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition cursor-pointer">
+            保存する
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Server File Direct Sync Modal -->
+  <div id="serverSyncModal" onclick="if(event.target === this) closeServerSyncModal()" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-xl w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 bg-cyan-100 text-cyan-700 rounded-lg shrink-0">
+            <i data-lucide="hard-drive" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900">社内サーバー データファイル直接連携</h3>
+            <p class="text-xs text-slate-500">共有フォルダ内のJSONファイルを指定すると、登録・修正のたびに自動上書き保存されます</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeServerSyncModal()" class="text-slate-400 hover:text-slate-600 p-2 rounded-lg cursor-pointer" title="閉じる">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Current Connection Status -->
+      <div id="serverSyncCurrentBox" class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-600">現在の保存先ステータス</span>
+          <span id="serverSyncModalBadge" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-200 text-slate-700">ブラウザ内のみ保存中</span>
+        </div>
+        <p id="serverSyncFileNameText" class="text-xs font-mono text-slate-700 break-all">未連携（ブラウザの localStorage に保存されています）</p>
+        <p id="serverSyncLastSavedText" class="text-[11px] text-slate-500"></p>
+      </div>
+
+      <!-- Recommended Folder Path Helper -->
+      <div class="bg-cyan-50/70 border border-cyan-200 rounded-xl p-3 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-cyan-900">推奨保存先パス（コピーしてファイル選択画面の上部バーに貼付）</span>
+          <button type="button" onclick="copyServerFolderPath()" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-white hover:bg-cyan-100 text-cyan-800 border border-cyan-300 rounded-lg transition cursor-pointer shrink-0">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>パスをコピー</span>
+          </button>
+        </div>
+        <input type="text" id="recommendedServerPathInput" readonly value="\\Dsv04\d\工数配置データ 管理・AI読取システム" class="w-full bg-white border border-cyan-200 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-800 select-all focus:outline-none">
+      </div>
+
+      <!-- Desktop Action Buttons -->
+      <div id="desktopServerSyncActions" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button type="button" onclick="createAndLinkServerDataFile()" class="flex flex-col items-start gap-1 p-3.5 rounded-xl border-2 border-cyan-200 bg-cyan-50/40 hover:bg-cyan-50 hover:border-cyan-400 text-left transition cursor-pointer">
+          <div class="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-cyan-900">
+            <i data-lucide="file-plus-2" class="w-4 h-4 text-cyan-600"></i>
+            <span>新規作成して連携（初回）</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-snug">サーバー上に新しい <code class="bg-white px-1 rounded">工数配置データ.json</code> を作成し、現在の蓄積データを書き出して連携します。</p>
+        </button>
+
+        <button type="button" onclick="openAndLinkServerDataFile()" class="flex flex-col items-start gap-1 p-3.5 rounded-xl border-2 border-blue-200 bg-blue-50/40 hover:bg-blue-50 hover:border-blue-400 text-left transition cursor-pointer">
+          <div class="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-blue-900">
+            <i data-lucide="folder-open" class="w-4 h-4 text-blue-600"></i>
+            <span>既存ファイルを開いて連携</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-snug">すでにサーバー上にある <code class="bg-white px-1 rounded">工数配置データ.json</code> を読み込み、以降の変更を自動上書きします。</p>
+        </button>
+      </div>
+
+      <!-- iPad / Safari Fallback File Exchange Box -->
+      <div id="ipadServerSyncActions" class="hidden bg-indigo-50 border border-indigo-200 rounded-xl p-4 space-y-3">
+        <div class="flex items-start gap-2 text-indigo-950">
+          <i data-lucide="tablet" class="w-4 h-4 text-indigo-600 shrink-0 mt-0.5"></i>
+          <div class="text-xs leading-relaxed">
+            <p class="font-bold">iPad（Chrome / Safari）専用 サーバーデータ読込・保存</p>
+            <p class="text-indigo-800 mt-0.5">iPadブラウザでは自動上書き機能がOS制限されているため、下のボタンからサーバー上の <code class="bg-white px-1 rounded font-bold">工数配置データ.json</code> を直接読み書きできます。</p>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button type="button" onclick="triggerGlobalJsonImport(true)" class="flex flex-col items-center justify-center gap-1 p-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-center shadow-xs transition cursor-pointer">
+            <div class="flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+              <i data-lucide="folder-open" class="w-4 h-4"></i>
+              <span>サーバーのJSONを読み込む</span>
+            </div>
+            <span class="text-[11px] text-blue-100">「ファイルを選択」から 工数配置データ.json を指定</span>
+          </button>
+
+          <button type="button" onclick="exportServerJsonForIpad()" class="flex flex-col items-center justify-center gap-1 p-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-center shadow-xs transition cursor-pointer">
+            <div class="flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+              <i data-lucide="download-cloud" class="w-4 h-4"></i>
+              <span>サーバー用にJSONを書き出す</span>
+            </div>
+            <span class="text-[11px] text-emerald-100">保存先で社内サーバーのフォルダを指定して上書き</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeServerSyncModal()" class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer">
+          閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Staff Difficulty Rank & Target Hours Settings Modal -->
+  <div id="staffRankModal" onclick="if(event.target === this) closeStaffRankModal()" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-3xl w-full max-h-[90dvh] flex flex-col shadow-xl border border-slate-200 overflow-hidden">
+      <div class="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-slate-100 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 bg-amber-100 text-amber-700 rounded-lg shrink-0">
+            <i data-lucide="award" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900">作業者設定（難易度6段階・任意基準工数）</h3>
+            <p class="text-xs text-slate-500">各作業者の難易度（S〜E・ー）と1枠／日計の基準工数を変更できます</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeStaffRankModal()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="staffRankGridContainer" class="p-4 sm:p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <!-- Populated dynamically via JS -->
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 p-4 sm:p-5 border-t border-slate-100 bg-slate-50 shrink-0">
+        <button type="button" onclick="resetStaffRanksToDefault()" class="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition cursor-pointer">
+          初期値に戻す
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeStaffRankModal()" class="px-4 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-200 hover:bg-slate-300 rounded-lg transition cursor-pointer">
+            キャンセル
+          </button>
+          <button type="button" onclick="saveStaffRanksFromModal()" class="px-4 py-2 text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition cursor-pointer">
+            変更を保存する
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Apple Pencil Handwriting & Direct Numeric Input Sheet Modal -->
+  <div id="pencilPadModal" style="overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; height: 100dvh;" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex flex-col">
+    <!-- Top Compact Toolbar -->
+    <div class="bg-slate-900 text-white px-2.5 sm:px-4 py-2 border-b border-slate-800 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <!-- Mode Switcher: Handwriting vs Direct Numeric Input -->
+        <div class="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+          <button type="button" id="padModeDrawBtn" onclick="setPadModalMode('draw')" class="px-2.5 py-1.5 rounded text-xs font-bold bg-indigo-600 text-white flex items-center gap-1 cursor-pointer transition">
+            <i data-lucide="pen-tool" class="w-3.5 h-3.5"></i>
+            <span>手書き</span>
+          </button>
+          <button type="button" id="padModeNumericBtn" onclick="setPadModalMode('numeric')" class="px-2.5 py-1.5 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700 flex items-center gap-1 cursor-pointer transition">
+            <i data-lucide="keyboard" class="w-3.5 h-3.5"></i>
+            <span>数値入力</span>
+          </button>
+        </div>
+
+        <!-- Date Selector & Prev/Next Day Quick Buttons -->
+        <div class="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-lg px-1.5 py-1">
+          <button type="button" onclick="shiftPencilPadDate(-1)" class="p-1 rounded hover:bg-slate-700 text-slate-300 cursor-pointer" title="前日へ">
+            <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+          </button>
+          <input type="date" id="pencilPadTopDateInput" onchange="syncPencilPadDate('top')" class="bg-transparent text-white text-xs sm:text-sm font-bold focus:outline-none cursor-pointer">
+          <span id="pencilPadTopDowBadge" class="px-1.5 py-0.5 text-[11px] font-bold bg-indigo-500/30 text-indigo-200 rounded">木</span>
+          <button type="button" onclick="shiftPencilPadDate(1)" class="p-1 rounded hover:bg-slate-700 text-slate-300 cursor-pointer" title="翌日へ">
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <!-- Draw Mode Tools -->
+        <div id="padDrawToolsGroup" class="flex items-center gap-1.5 flex-wrap">
+          <div class="flex items-center gap-1 bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+            <button type="button" id="toolPenBlackBtn" onclick="setPencilTool('black')" class="px-2.5 py-1.5 rounded text-xs font-bold bg-indigo-600 text-white flex items-center gap-1 cursor-pointer">
+              <i data-lucide="pen" class="w-3.5 h-3.5"></i>
+              <span>黒ペン</span>
+            </button>
+            <button type="button" id="toolPenRedBtn" onclick="setPencilTool('red')" class="px-2.5 py-1.5 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700 flex items-center gap-1 cursor-pointer">
+              <i data-lucide="highlighter" class="w-3.5 h-3.5 text-rose-400"></i>
+              <span>赤ペン</span>
+            </button>
+            <button type="button" id="toolEraserBtn" onclick="setPencilTool('eraser')" class="px-2.5 py-1.5 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700 flex items-center gap-1 cursor-pointer">
+              <i data-lucide="eraser" class="w-3.5 h-3.5 text-amber-300"></i>
+              <span>消しゴム</span>
+            </button>
+          </div>
+          <button type="button" onclick="undoPencilStroke()" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center gap-1 cursor-pointer" title="1画戻す">
+            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">戻す</span>
+          </button>
+          <button type="button" onclick="clearPencilCanvas()" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-rose-950 text-rose-300 border border-slate-700 flex items-center gap-1 cursor-pointer" title="すべて消去">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">全消去</span>
+          </button>
+          <button type="button" id="palmRejectionToggleBtn" onclick="togglePalmRejectionMode()" class="px-2 py-1 rounded-lg text-xs font-semibold bg-emerald-600/25 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/35 flex items-center gap-1 cursor-pointer">
+            <i data-lucide="hand" class="w-3.5 h-3.5"></i>
+            <span id="palmRejectionLabel">手除けON</span>
+          </button>
+        </div>
+
+        <!-- Numeric Mode Tools -->
+        <div id="padNumericToolsGroup" class="hidden items-center gap-1.5 flex-wrap">
+          <button type="button" onclick="fillNumericSheetWithTargets()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-teal-600/25 hover:bg-teal-600/40 text-teal-200 border border-teal-500/40 flex items-center gap-1 cursor-pointer" title="A5〜P2に各作業者の基準工数を一括入力">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+            <span>基準値一括</span>
+          </button>
+          <button type="button" onclick="clearNumericSheetValues()" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-rose-950 text-rose-300 border border-slate-700 flex items-center gap-1 cursor-pointer" title="全セルを0にクリア">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>全クリア</span>
+          </button>
+          <div class="flex items-center gap-1 bg-slate-800 p-0.5 rounded-lg border border-slate-700" title="選択中のセルにワンタップ入力">
+            <span class="text-[10px] text-slate-400 px-1.5 hidden sm:inline">選択セル:</span>
+            <button type="button" onmousedown="event.preventDefault()" onclick="insertQuickNumericValue('target')" class="px-2 py-1 rounded text-xs font-bold bg-slate-700 hover:bg-blue-600 text-white cursor-pointer">基準</button>
+            <button type="button" onmousedown="event.preventDefault()" onclick="insertQuickNumericValue('↓')" class="px-2.5 py-1 rounded text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer">↓</button>
+            <button type="button" onmousedown="event.preventDefault()" onclick="insertQuickNumericValue(0)" class="px-2 py-1 rounded text-xs font-bold bg-slate-700 hover:bg-rose-600 text-slate-200 cursor-pointer">0</button>
+          </div>
+        </div>
+
+        <!-- Shared P3 Toggle -->
+        <button type="button" id="padP3ToggleBtn" onclick="togglePencilPadP3()" class="px-2 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 cursor-pointer">
+          ＋ P3枠
+        </button>
+      </div>
+
+      <!-- Primary Submit & Close Buttons -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button type="button" id="padDrawSubmitBtn" onclick="submitPencilCanvasToAi()" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 rounded-lg shadow cursor-pointer transition">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>AIで読取反映</span>
+        </button>
+        <button type="button" id="padNumericSaveBtn" onclick="saveNumericSheetToStorage()" class="hidden inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 rounded-lg shadow cursor-pointer transition">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span>蓄積データに登録</span>
+        </button>
+        <button type="button" onclick="closePencilPadModal()" class="inline-flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs sm:text-sm font-semibold px-3 py-2 rounded-lg cursor-pointer transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+          <span>閉じる</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Maximized Handwriting Canvas Area (Shifted up above bottom address bar) -->
+    <div id="pencilCanvasWrapper" style="touch-action: none; overscroll-behavior: none; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);" class="flex-1 min-h-0 flex items-start justify-center px-2 pt-2 sm:px-3 sm:pt-2.5 overflow-hidden bg-slate-900">
+      <canvas id="pencilHandwritingCanvas" style="touch-action: none;" class="bg-white rounded-xl shadow-2xl max-w-full max-h-full w-auto h-auto object-contain cursor-crosshair"></canvas>
+    </div>
+
+    <!-- Maximized Direct Numeric Input Sheet Area (Shifted up above bottom address bar) -->
+    <div id="pencilNumericWrapper" style="touch-action: auto; -webkit-user-select: text; user-select: text; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px);" class="hidden flex-1 min-h-0 flex flex-col px-2 pt-2 sm:px-4 sm:pt-3 overflow-auto bg-slate-900">
+      <div class="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-[1480px] mx-auto overflow-hidden flex flex-col">
+        <!-- Sheet Subheader -->
+        <div class="bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="numericSheetTitle" class="text-sm sm:text-base font-bold text-slate-900">数値入力シート</span>
+            <span id="numericSheetSavedBadge" class="hidden px-2 py-0.5 text-[11px] font-bold rounded-full bg-blue-100 text-blue-800">登録済データ表示中</span>
+          </div>
+          <div id="numericSheetSummaryText" class="text-xs sm:text-sm font-bold text-slate-700">日計: 0</div>
+        </div>
+        <!-- Direct Input Matrix Table -->
+        <div class="table-container overflow-x-auto">
+          <table class="w-full text-center border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr id="numericSheetHeaderRow" class="bg-slate-800 text-white"></tr>
+              <tr id="numericSheetTargetRow" class="bg-slate-100 text-[11px] text-slate-600 border-b border-slate-200"></tr>
+            </thead>
+            <tbody id="numericSheetBody" class="divide-y divide-slate-200"></tbody>
+            <tfoot>
+              <tr id="numericSheetFooterTotals" class="bg-slate-50 font-bold border-t-2 border-slate-300"></tr>
+              <tr id="numericSheetFooterDiffs" class="bg-white text-xs font-semibold border-t border-slate-200"></tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MASTER DEFINITIONS & INITIAL SAMPLE DATA (12/1 & 12/2)
+    // =========================================================================
+    const STAFF_LIST = [
+      { id: 'inami', name: '井波', short: '井', rank: 'S', slotTarget: 110, dayTarget: 440 },
+      { id: 'okada', name: '岡田', short: '岡', rank: 'S', slotTarget: 110, dayTarget: 440 },
+      { id: 'tsukada', name: '塚田', short: '塚', rank: 'S', slotTarget: 110, dayTarget: 440 },
+      { id: 'harihara', name: '針原', short: '針', rank: 'S', slotTarget: 110, dayTarget: 440 },
+      { id: 'nishimura', name: '西村', short: '西', rank: 'S', slotTarget: 110, dayTarget: 440 },
+      { id: 'yamamoto', name: '山本', short: '山', rank: 'S', slotTarget: 110, dayTarget: 440 },
+      { id: 'gia', name: 'ギア', short: 'ギ', rank: 'A', slotTarget: 110, dayTarget: 440 },
+      { id: 'hashino', name: '橋野', short: '橋', rank: 'A', slotTarget: 110, dayTarget: 440 },
+      { id: 'nakanishi', name: '中西', short: '中', rank: 'S', slotTarget: 110, dayTarget: 440 },
+      { id: 'rudy', name: 'ルディ', short: 'ル', rank: 'C', slotTarget: 110, dayTarget: 440 },
+      { id: 'tsuchino', name: '土野', short: '土', rank: 'A', slotTarget: 110, dayTarget: 440 },
+      { id: 'kawaguchi', name: '川口', short: '川', rank: 'ー', slotTarget: 80, dayTarget: 320 }
+    ];
+
+    const TIME_SLOTS = [
+      { id: 'A5', label: 'A5', time: '8:00-10:00' },
+      { id: 'A6', label: 'A6', time: '10:00-12:00' },
+      { id: 'P1', label: 'P1', time: '13:00-15:00' },
+      { id: 'P2', label: 'P2', time: '15:00-17:00' },
+      { id: 'P3', label: 'P3', time: '17:00-19:00' }
+    ];
+
+    const DAY_NAMES = ['日', '月', '火', '水', '木', '金', '土'];
+    const STORAGE_KEY = 'kousuu_haichi_records_v1';
+    const API_KEY_STORAGE_KEY = 'kousuu_haichi_gemini_api_key_v1';
+    const STAFF_RANKS_STORAGE_KEY = 'kousuu_haichi_staff_ranks_v1';
+    const STAFF_SETTINGS_STORAGE_KEY = 'kousuu_haichi_staff_settings_v1';
+    const RANK_OPTIONS = ['S', 'A', 'B', 'C', 'D', 'E', 'ー'];
+    const DEFAULT_STAFF_SETTINGS = {
+      inami: { rank: 'S', slotTarget: 110, dayTarget: 440 },
+      okada: { rank: 'S', slotTarget: 110, dayTarget: 440 },
+      tsukada: { rank: 'S', slotTarget: 110, dayTarget: 440 },
+      harihara: { rank: 'S', slotTarget: 110, dayTarget: 440 },
+      nishimura: { rank: 'S', slotTarget: 110, dayTarget: 440 },
+      yamamoto: { rank: 'S', slotTarget: 110, dayTarget: 440 },
+      gia: { rank: 'A', slotTarget: 110, dayTarget: 440 },
+      hashino: { rank: 'A', slotTarget: 110, dayTarget: 440 },
+      nakanishi: { rank: 'S', slotTarget: 110, dayTarget: 440 },
+      rudy: { rank: 'C', slotTarget: 110, dayTarget: 440 },
+      tsuchino: { rank: 'A', slotTarget: 110, dayTarget: 440 },
+      kawaguchi: { rank: 'ー', slotTarget: 80, dayTarget: 320 }
+    };
+
+    let runtimeFallbackApiKey = '';
+    let runtimeStaffRanksOverride = null;
+    let runtimeStaffSettingsOverride = null;
+
+    const INITIAL_SAMPLE_DATA = [
+      {
+        date: '2026-12-01',
+        dayOfWeek: '火',
+        slots: {
+          A5: { inami: 110, okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          A6: { inami: 110, okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          P1: { inami: 110, okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          P2: { inami: 110, okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          P3: { inami: 0, okada: 0, tsukada: 0, harihara: 0, nishimura: 0, yamamoto: 0, gia: 0, hashino: 0, nakanishi: 0, rudy: 0, tsuchino: 0, kawaguchi: 0 }
+        }
+      },
+      {
+        date: '2026-12-02',
+        dayOfWeek: '水',
+        slots: {
+          A5: { inami: 220, okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          A6: { inami: '↓', okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          P1: { inami: 110, okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          P2: { inami: 110, okada: 110, tsukada: 110, harihara: 110, nishimura: 110, yamamoto: 110, gia: 110, hashino: 110, nakanishi: 110, rudy: 110, tsuchino: 110, kawaguchi: 80 },
+          P3: { inami: 0, okada: 0, tsukada: 0, harihara: 0, nishimura: 0, yamamoto: 0, gia: 0, hashino: 0, nakanishi: 0, rudy: 0, tsuchino: 0, kawaguchi: 0 }
+        }
+      }
+    ];
+
+    // App State
+    let accumulatedRecords = [];
+    let currentEditorSlots = createBlankSlots();
+    let showEditorP3 = false;
+    let accumulatedP3Mode = 'auto'; // 'auto' | 'show' | 'hide'
+
+    // Preview & PDF State
+    let currentImageBase64 = '';
+    let currentImageMime = 'image/jpeg';
+    let isImageZoomed = false;
+    let pdfDocument = null;
+    let currentPdfPage = 1;
+    let totalPdfPages = 1;
+
+    // Multi-day Batch Detection State
+    let detectedBatchDays = [];
+    let activeBatchIndex = -1;
+
+    // AI Request Abort & Timer State
+    let currentAiAbortController = null;
+    let aiElapsedTimer = null;
+
+    if (typeof pdfjsLib !== 'undefined') {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    function createBlankSlots() {
+      const slots = {};
+      TIME_SLOTS.forEach(slot => {
+        slots[slot.id] = {};
+        STAFF_LIST.forEach(staff => {
+          slots[slot.id][staff.id] = 0;
+        });
+      });
+      return slots;
+    }
+
+    function sortRecordsByDate() {
+      accumulatedRecords.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    }
+
+    function updateHeaderBadge() {
+      const badge = document.getElementById('storedDaysBadge');
+      if (badge) {
+        badge.innerHTML = `<i data-lucide="database" class="w-3.5 h-3.5"></i><span>蓄積: ${accumulatedRecords.length}日分</span>`;
+        lucide.createIcons();
+      }
+    }
+
+    function hasActiveP3Data(slotsObj) {
+      if (!slotsObj || !slotsObj.P3) return false;
+      return STAFF_LIST.some(s => {
+        const val = slotsObj.P3[s.id];
+        return val === '↓' || (typeof val === 'number' && val > 0) || (typeof val === 'string' && val.trim() !== '' && val.trim() !== '0');
+      });
+    }
+
+    function getDayOfWeekString(dateStr) {
+      if (!dateStr) return '月';
+      const parts = dateStr.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return '月';
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      return DAY_NAMES[dt.getDay()] || '月';
+    }
+
+    // =========================================================================
+    // 2.0 STAFF DIFFICULTY RANK & TARGET HOURS MANAGEMENT
+    // =========================================================================
+    function getTotalDayTarget() {
+      return STAFF_LIST.reduce((acc, s) => acc + (Number(s.dayTarget) || 0), 0);
+    }
+
+    function getStaffRanksMap() {
+      const map = {};
+      STAFF_LIST.forEach(s => { map[s.id] = s.rank; });
+      return map;
+    }
+
+    function getStaffSettingsMap() {
+      const map = {};
+      STAFF_LIST.forEach(s => {
+        map[s.id] = {
+          rank: s.rank,
+          slotTarget: Number(s.slotTarget) || 0,
+          dayTarget: Number(s.dayTarget) || 0
+        };
+      });
+      return map;
+    }
+
+    function applyStaffRanksMap(ranksMap) {
+      if (!ranksMap || typeof ranksMap !== 'object') return;
+      STAFF_LIST.forEach(s => {
+        if (ranksMap[s.id] && RANK_OPTIONS.includes(ranksMap[s.id])) {
+          s.rank = ranksMap[s.id];
+        }
+      });
+    }
+
+    function applyStaffSettingsMap(settingsMap) {
+      if (!settingsMap || typeof settingsMap !== 'object') return;
+      STAFF_LIST.forEach(s => {
+        const cfg = settingsMap[s.id];
+        if (!cfg || typeof cfg !== 'object') return;
+        if (cfg.rank && RANK_OPTIONS.includes(cfg.rank)) {
+          s.rank = cfg.rank;
+        }
+        const st = Number(cfg.slotTarget);
+        if (!isNaN(st) && st >= 0) {
+          s.slotTarget = st;
+        }
+        const dt = Number(cfg.dayTarget);
+        if (!isNaN(dt) && dt >= 0) {
+          s.dayTarget = dt;
+        }
+      });
+    }
+
+    function loadStaffRanksFromStorage() {
+      if (runtimeStaffRanksOverride) {
+        applyStaffRanksMap(runtimeStaffRanksOverride);
+      }
+      if (runtimeStaffSettingsOverride) {
+        applyStaffSettingsMap(runtimeStaffSettingsOverride);
+      }
+      try {
+        const rawRanks = localStorage.getItem(STAFF_RANKS_STORAGE_KEY);
+        if (rawRanks) {
+          applyStaffRanksMap(JSON.parse(rawRanks));
+        }
+        const rawSettings = localStorage.getItem(STAFF_SETTINGS_STORAGE_KEY);
+        if (rawSettings) {
+          applyStaffSettingsMap(JSON.parse(rawSettings));
+        }
+      } catch (e) {
+        console.warn('Staff settings load skipped:', e);
+      }
+    }
+
+    function persistStaffRanks() {
+      const ranksMap = getStaffRanksMap();
+      const settingsMap = getStaffSettingsMap();
+      runtimeStaffRanksOverride = ranksMap;
+      runtimeStaffSettingsOverride = settingsMap;
+      try {
+        localStorage.setItem(STAFF_RANKS_STORAGE_KEY, JSON.stringify(ranksMap));
+        localStorage.setItem(STAFF_SETTINGS_STORAGE_KEY, JSON.stringify(settingsMap));
+      } catch (e) {
+        console.warn('Staff settings localStorage save skipped:', e);
+      }
+      refreshEditorStaffHeaderRanks();
+      recalculateEditorTotals();
+      renderSummaryTable();
+      const padModal = document.getElementById('pencilPadModal');
+      if (padModal && !padModal.classList.contains('hidden')) {
+        redrawPencilCanvas();
+        if (padModalMode === 'numeric') {
+          renderNumericSheetTable();
+        }
+      }
+      if (linkedServerFileHandle) {
+        syncRecordsToLinkedServerFile(false);
+      }
+    }
+
+    function refreshEditorStaffHeaderRanks() {
+      STAFF_LIST.forEach(staff => {
+        const rankEl = document.getElementById(`editor-staff-rank-${staff.id}`);
+        if (rankEl) {
+          rankEl.textContent = staff.rank;
+        }
+        const targetEl = document.getElementById(`editor-staff-target-${staff.id}`);
+        if (targetEl) {
+          targetEl.textContent = `${staff.slotTarget}/${staff.dayTarget}`;
+        }
+      });
+      const grandTargetEl = document.getElementById('editor-target-grand-total');
+      if (grandTargetEl) {
+        grandTargetEl.textContent = getTotalDayTarget().toLocaleString();
+      }
+      const summaryHeaderEl = document.getElementById('summary-target-header');
+      if (summaryHeaderEl) {
+        summaryHeaderEl.textContent = `基準差(${getTotalDayTarget().toLocaleString()})`;
+      }
+    }
+
+    function onModalSlotTargetChange(staffId) {
+      const slotInput = document.getElementById(`slot-target-input-${staffId}`);
+      const dayInput = document.getElementById(`day-target-input-${staffId}`);
+      if (!slotInput || !dayInput) return;
+      const val = parseInt(slotInput.value, 10);
+      if (!isNaN(val) && val >= 0) {
+        dayInput.value = val * 4;
+      }
+    }
+
+    function openStaffRankModal() {
+      const container = document.getElementById('staffRankGridContainer');
+      if (!container) return;
+      container.innerHTML = '';
+
+      STAFF_LIST.forEach(staff => {
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-xl border ${staff.id === 'kawaguchi' ? 'bg-amber-50/50 border-amber-200' : 'bg-slate-50 border-slate-200'} space-y-2`;
+        const optionsHtml = RANK_OPTIONS.map(r =>
+          `<option value="${r}" ${staff.rank === r ? 'selected' : ''}>${r}</option>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-sm font-bold text-slate-800">${staff.name}</div>
+            <div class="flex items-center gap-1.5">
+              <span class="text-[11px] font-semibold text-slate-500">難易度</span>
+              <select id="rank-select-${staff.id}" class="border border-slate-300 bg-white rounded-lg px-2 py-1 text-xs sm:text-sm font-bold text-slate-800 focus:border-blue-500 focus:outline-none cursor-pointer">
+                ${optionsHtml}
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/70">
+            <div>
+              <label for="slot-target-input-${staff.id}" class="block text-[10px] font-semibold text-slate-500 mb-0.5">1枠基準 (分)</label>
+              <input type="number" min="0" step="5" id="slot-target-input-${staff.id}" value="${staff.slotTarget}" oninput="onModalSlotTargetChange('${staff.id}')" class="w-full border border-slate-300 bg-white rounded-lg px-2 py-1 text-xs sm:text-sm font-bold text-center text-slate-800 focus:border-blue-500 focus:outline-none">
+            </div>
+            <div>
+              <label for="day-target-input-${staff.id}" class="block text-[10px] font-semibold text-slate-500 mb-0.5">日計基準 (4枠)</label>
+              <input type="number" min="0" step="10" id="day-target-input-${staff.id}" value="${staff.dayTarget}" class="w-full border border-slate-300 bg-white rounded-lg px-2 py-1 text-xs sm:text-sm font-bold text-center text-slate-800 focus:border-blue-500 focus:outline-none">
+            </div>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      document.getElementById('staffRankModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeStaffRankModal() {
+      const modal = document.getElementById('staffRankModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function saveStaffRanksFromModal() {
+      STAFF_LIST.forEach(staff => {
+        const sel = document.getElementById(`rank-select-${staff.id}`);
+        if (sel && RANK_OPTIONS.includes(sel.value)) {
+          staff.rank = sel.value;
+        }
+        const slotEl = document.getElementById(`slot-target-input-${staff.id}`);
+        const dayEl = document.getElementById(`day-target-input-${staff.id}`);
+        const slotNum = parseInt(slotEl?.value, 10);
+        const dayNum = parseInt(dayEl?.value, 10);
+        if (!isNaN(slotNum) && slotNum >= 0) staff.slotTarget = slotNum;
+        if (!isNaN(dayNum) && dayNum >= 0) staff.dayTarget = dayNum;
+      });
+      persistStaffRanks();
+      closeStaffRankModal();
+      showToast('作業者の難易度と基準工数を更新しました！', 'success');
+    }
+
+    function resetStaffRanksToDefault() {
+      STAFF_LIST.forEach(staff => {
+        const def = DEFAULT_STAFF_SETTINGS[staff.id] || { rank: 'S', slotTarget: 110, dayTarget: 440 };
+        const sel = document.getElementById(`rank-select-${staff.id}`);
+        const slotEl = document.getElementById(`slot-target-input-${staff.id}`);
+        const dayEl = document.getElementById(`day-target-input-${staff.id}`);
+        if (sel) sel.value = def.rank;
+        if (slotEl) slotEl.value = def.slotTarget;
+        if (dayEl) dayEl.value = def.dayTarget;
+      });
+      showToast('初期の難易度・基準工数を選択欄にセットしました（「変更を保存する」で確定）', 'info');
+    }
+
+    // =========================================================================
+    // 2.1 SERVER FILE DIRECT SYNC (File System Access API & IndexedDB)
+    // =========================================================================
+    const SERVER_HANDLE_DB_NAME = 'KousuuServerSyncDB';
+    const SERVER_HANDLE_STORE_NAME = 'fileHandles';
+    const SERVER_HANDLE_KEY = 'linkedJsonFileHandle';
+    let linkedServerFileHandle = null;
+    let lastServerSyncTimeStr = '';
+
+    function isIpadOrSafariDevice() {
+      const ua = navigator.userAgent || '';
+      const isIpad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isIphone = /iPhone|iPod/.test(ua);
+      const isSafariOnly = /Safari/.test(ua) && !/Chrome|CriOS|Edg|EdgiOS/.test(ua);
+      return isIpad || isIphone || isSafariOnly || typeof window.showSaveFilePicker !== 'function';
+    }
+
+    function openServerSyncModal() {
+      const isMobileOrUnsupported = isIpadOrSafariDevice();
+      const desktopBox = document.getElementById('desktopServerSyncActions');
+      const ipadBox = document.getElementById('ipadServerSyncActions');
+      if (desktopBox && ipadBox) {
+        if (isMobileOrUnsupported) {
+          desktopBox.classList.add('hidden');
+          ipadBox.classList.remove('hidden');
+        } else {
+          desktopBox.classList.remove('hidden');
+          ipadBox.classList.add('hidden');
+        }
+      }
+      updateServerSyncStatusUI();
+      document.getElementById('serverSyncModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeServerSyncModal() {
+      const modal = document.getElementById('serverSyncModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function exportServerJsonForIpad() {
+      try {
+        const payload = {
+          version: '1.20',
+          staffRanks: getStaffRanksMap(),
+          staffSettings: getStaffSettingsMap(),
+          records: accumulatedRecords
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '工数配置データ.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('「工数配置データ.json」を出力しました。ダウンロード欄から社内サーバーに保存してください', 'success');
+      } catch (e) {
+        showToast('JSONファイルの書き出しに失敗しました', 'error');
+      }
+    }
+
+    function updateServerSyncStatusUI() {
+      const headerBadge = document.getElementById('serverSyncStatusBadge');
+      const modalBadge = document.getElementById('serverSyncModalBadge');
+      const fileNameText = document.getElementById('serverSyncFileNameText');
+      const lastSavedText = document.getElementById('serverSyncLastSavedText');
+
+      if (linkedServerFileHandle) {
+        if (headerBadge) {
+          headerBadge.textContent = '自動同期中';
+          headerBadge.className = 'px-1.5 py-0.5 text-[10px] rounded bg-cyan-500/20 text-cyan-300 font-bold';
+        }
+        if (modalBadge) {
+          modalBadge.textContent = 'サーバーファイル連携中';
+          modalBadge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-cyan-100 text-cyan-800';
+        }
+        if (fileNameText) {
+          fileNameText.textContent = `連携ファイル: ${linkedServerFileHandle.name}`;
+        }
+        if (lastSavedText) {
+          lastSavedText.textContent = lastServerSyncTimeStr ? `最終同期時刻: ${lastServerSyncTimeStr}` : '登録・編集時に自動上書きされます';
+        }
+      } else {
+        if (headerBadge) {
+          headerBadge.textContent = isIpadOrSafariDevice() ? 'iPad読書' : 'ローカル';
+          headerBadge.className = 'px-1.5 py-0.5 text-[10px] rounded bg-slate-700 text-slate-300 font-bold';
+        }
+        if (modalBadge) {
+          modalBadge.textContent = '未連携（手動読込・書出）';
+          modalBadge.className = 'px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-200 text-slate-700';
+        }
+        if (fileNameText) {
+          fileNameText.textContent = '未連携（ブラウザ内またはメモリ上に保持されています）';
+        }
+        if (lastSavedText) {
+          lastSavedText.textContent = '';
+        }
+      }
+    }
+
+    function openServerHandleDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('IndexedDB not supported'));
+          return;
+        }
+        const req = indexedDB.open(SERVER_HANDLE_DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(SERVER_HANDLE_STORE_NAME)) {
+            db.createObjectStore(SERVER_HANDLE_STORE_NAME);
+          }
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function saveServerFileHandleToDB(handle) {
+      try {
+        const db = await openServerHandleDB();
+        const tx = db.transaction(SERVER_HANDLE_STORE_NAME, 'readwrite');
+        tx.objectStore(SERVER_HANDLE_STORE_NAME).put(handle, SERVER_HANDLE_KEY);
+      } catch (e) {
+        console.warn('Could not persist file handle:', e);
+      }
+    }
+
+    async function loadServerFileHandleFromDB() {
+      try {
+        const db = await openServerHandleDB();
+        return new Promise((resolve) => {
+          const tx = db.transaction(SERVER_HANDLE_STORE_NAME, 'readonly');
+          const req = tx.objectStore(SERVER_HANDLE_STORE_NAME).get(SERVER_HANDLE_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function initRememberedServerHandle() {
+      const handle = await loadServerFileHandleFromDB();
+      if (!handle) {
+        updateServerSyncStatusUI();
+        return;
+      }
+      try {
+        const perm = await handle.queryPermission({ mode: 'readwrite' });
+        if (perm === 'granted') {
+          linkedServerFileHandle = handle;
+          await loadRecordsFromLinkedServerFile(false);
+        }
+      } catch (e) {
+        console.warn('Server handle permission check failed:', e);
+      }
+      updateServerSyncStatusUI();
+    }
+
+    function copyServerFolderPath() {
+      const input = document.getElementById('recommendedServerPathInput');
+      if (!input) return;
+      input.select();
+      input.setSelectionRange(0, 99999);
+      try {
+        document.execCommand('copy');
+        showToast('社内サーバーのフォルダパスをコピーしました！', 'success');
+      } catch (e) {
+        showToast('コピーに失敗しました。手動で選択してコピーしてください', 'error');
+      }
+    }
+
+    async function createAndLinkServerDataFile() {
+      if (typeof window.showSaveFilePicker !== 'function') {
+        showToast('お使いのブラウザは直接保存に未対応です。上のiPad用ボタンをご利用ください', 'error');
+        return;
+      }
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: '工数配置データ.json',
+          types: [{
+            description: '工数配置データ (JSON)',
+            accept: { 'application/json': ['.json'] }
+          }]
+        });
+        linkedServerFileHandle = handle;
+        await saveServerFileHandleToDB(handle);
+        await syncRecordsToLinkedServerFile(true);
+        updateServerSyncStatusUI();
+        closeServerSyncModal();
+      } catch (e) {
+        if (e.name !== 'AbortError') {
+          showToast('ファイルの作成・連携に失敗しました: ' + e.message, 'error');
+        }
+      }
+    }
+
+    async function openAndLinkServerDataFile() {
+      if (typeof window.showOpenFilePicker !== 'function') {
+        showToast('お使いのブラウザは直接読込に未対応です。上のiPad用ボタンをご利用ください', 'error');
+        return;
+      }
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [{
+            description: '工数配置データ (JSON)',
+            accept: { 'application/json': ['.json'] }
+          }]
+        });
+        if (!handle) return;
+        const perm = await handle.requestPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') {
+          showToast('ファイルの編集権限が許可されませんでした', 'error');
+          return;
+        }
+        linkedServerFileHandle = handle;
+        await saveServerFileHandleToDB(handle);
+        await loadRecordsFromLinkedServerFile(true);
+        updateServerSyncStatusUI();
+        closeServerSyncModal();
+      } catch (e) {
+        if (e.name !== 'AbortError') {
+          showToast('ファイルの読み込みに失敗しました: ' + e.message, 'error');
+        }
+      }
+    }
+
+    async function loadRecordsFromLinkedServerFile(showNotification = true) {
+      if (!linkedServerFileHandle) return;
+      try {
+        const file = await linkedServerFileHandle.getFile();
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const importedRecords = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.records) ? parsed.records : null);
+        if (!importedRecords) {
+          throw new Error('JSONデータの形式が正しくありません');
+        }
+        if (parsed && !Array.isArray(parsed) && parsed.staffRanks) {
+          applyStaffRanksMap(parsed.staffRanks);
+        }
+        if (parsed && !Array.isArray(parsed) && parsed.staffSettings) {
+          applyStaffSettingsMap(parsed.staffSettings);
+        }
+        if (parsed && !Array.isArray(parsed) && (parsed.staffRanks || parsed.staffSettings)) {
+          persistStaffRanks();
+        }
+        accumulatedRecords = importedRecords;
+        sortRecordsByDate();
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(accumulatedRecords));
+        } catch (storageErr) {
+          console.warn('localStorage sync skipped:', storageErr);
+        }
+        updateHeaderBadge();
+        setNextSuggestedDate();
+        renderAccumulatedTable();
+        renderSummaryTable();
+        lastServerSyncTimeStr = new Date().toLocaleTimeString('ja-JP');
+        updateServerSyncStatusUI();
+        if (showNotification) {
+          showToast(`サーバーの「${linkedServerFileHandle.name}」から ${accumulatedRecords.length}日分 を読み込みました！`, 'success');
+        }
+      } catch (e) {
+        showToast('サーバーファイルの読込エラー: ' + e.message, 'error');
+      }
+    }
+
+    async function syncRecordsToLinkedServerFile(showNotification = false) {
+      if (!linkedServerFileHandle) return;
+      try {
+        const writable = await linkedServerFileHandle.createWritable();
+        const payload = {
+          version: '1.20',
+          staffRanks: getStaffRanksMap(),
+          staffSettings: getStaffSettingsMap(),
+          records: accumulatedRecords
+        };
+        await writable.write(JSON.stringify(payload, null, 2));
+        await writable.close();
+        lastServerSyncTimeStr = new Date().toLocaleTimeString('ja-JP');
+        updateServerSyncStatusUI();
+        if (showNotification) {
+          showToast(`社内サーバーの「${linkedServerFileHandle.name}」へ自動保存しました！`, 'success');
+        }
+      } catch (e) {
+        showToast('サーバーファイルへの自動上書きに失敗しました: ' + e.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 2.2 LOCAL STORAGE & JSON BACKUP / IMPORT
+    // =========================================================================
+    function loadRecordsFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            accumulatedRecords = parsed;
+            sortRecordsByDate();
+            updateHeaderBadge();
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('localStorage read restricted, using initial data:', e);
+      }
+      accumulatedRecords = JSON.parse(JSON.stringify(INITIAL_SAMPLE_DATA));
+      sortRecordsByDate();
+      updateHeaderBadge();
+    }
+
+    function saveRecordsToStorage() {
+      sortRecordsByDate();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(accumulatedRecords));
+      } catch (e) {
+        console.warn('localStorage write restricted (using in-memory storage):', e);
+      }
+      updateHeaderBadge();
+      if (linkedServerFileHandle) {
+        syncRecordsToLinkedServerFile(false);
+      }
+    }
+
+    function exportJsonBackup() {
+      try {
+        const payload = {
+          version: '1.20',
+          staffRanks: getStaffRanksMap(),
+          staffSettings: getStaffSettingsMap(),
+          records: accumulatedRecords
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `工数配置データ_バックアップ_${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('JSONバックアップファイルを保存しました', 'success');
+      } catch (e) {
+        showToast('JSON保存に失敗しました', 'error');
+      }
+    }
+
+    let isImmediateServerJsonImport = false;
+
+    function triggerGlobalJsonImport(immediateServerMode = false) {
+      isImmediateServerJsonImport = Boolean(immediateServerMode);
+      const input = document.getElementById('globalJsonFileInput');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    }
+
+    function handleGlobalJsonFileSelected(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const importedRecords = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.records) ? parsed.records : null);
+          if (!importedRecords) throw new Error('JSONデータの形式が正しくありません');
+
+          const applyImportedRecords = () => {
+            if (parsed && !Array.isArray(parsed) && parsed.staffRanks) {
+              applyStaffRanksMap(parsed.staffRanks);
+            }
+            if (parsed && !Array.isArray(parsed) && parsed.staffSettings) {
+              applyStaffSettingsMap(parsed.staffSettings);
+            }
+            if (parsed && !Array.isArray(parsed) && (parsed.staffRanks || parsed.staffSettings)) {
+              persistStaffRanks();
+            }
+            accumulatedRecords = importedRecords;
+            saveRecordsToStorage();
+            setNextSuggestedDate();
+            renderAccumulatedTable();
+            renderSummaryTable();
+            closeServerSyncModal();
+            switchTab('accumulated');
+            showToast(`「${file.name}」から ${importedRecords.length}日分 のデータを読み込みました！`, 'success');
+          };
+
+          if (isImmediateServerJsonImport) {
+            applyImportedRecords();
+          } else {
+            openConfirmModal(
+              'JSONバックアップからの復元',
+              `「${file.name}」（${importedRecords.length}日分）を読み込みます。現在の蓄積データは置き換わります。よろしいですか？`,
+              applyImportedRecords
+            );
+          }
+        } catch (err) {
+          showToast('JSONファイルの読み込みに失敗しました: ' + err.message, 'error');
+        } finally {
+          event.target.value = '';
+          isImmediateServerJsonImport = false;
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function confirmResetSampleData() {
+      openConfirmModal(
+        '初期サンプルデータの復元',
+        '蓄積データを初期のサンプルデータ（12/1・12/2の2日分）に戻しますか？',
+        () => {
+          accumulatedRecords = JSON.parse(JSON.stringify(INITIAL_SAMPLE_DATA));
+          saveRecordsToStorage();
+          setNextSuggestedDate();
+          renderAccumulatedTable();
+          renderSummaryTable();
+          showToast('初期サンプルデータを復元しました', 'info');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 6. APPLE PENCIL HANDWRITING & DIRECT NUMERIC INPUT SHEET
+    // =========================================================================
+    let padModalMode = 'draw'; // 'draw' | 'numeric'
+    let activeNumericCell = null; // { slotId, staffId, inputEl }
+    let pencilTool = 'black'; // 'black' | 'red' | 'eraser'
+    let pencilPadShowP3 = false;
+    let palmRejectionEnabled = true;
+    let isDrawingPencil = false;
+    let activePointerId = null;
+    let pencilStrokes = [];
+    let currentStroke = null;
+
+    // Offscreen layers (background grid cache + transparent ink layer)
+    const PENCIL_W = 1480;
+    const PENCIL_H = 820;
+    let bgGridCanvas = null;
+    let inkLayerCanvas = null;
+
+    function ensurePencilOffscreenCanvases() {
+      if (!bgGridCanvas) {
+        bgGridCanvas = document.createElement('canvas');
+        bgGridCanvas.width = PENCIL_W;
+        bgGridCanvas.height = PENCIL_H;
+      }
+      if (!inkLayerCanvas) {
+        inkLayerCanvas = document.createElement('canvas');
+        inkLayerCanvas.width = PENCIL_W;
+        inkLayerCanvas.height = PENCIL_H;
+      }
+    }
+
+    function openPencilPadModal(initialMode = 'draw') {
+      const modal = document.getElementById('pencilPadModal');
+      if (!modal) return;
+      const mainDate = document.getElementById('editDate')?.value || '2026-12-01';
+      const padDateInput = document.getElementById('pencilPadTopDateInput');
+      if (padDateInput) {
+        padDateInput.value = mainDate;
+      }
+      pencilPadShowP3 = showEditorP3;
+      updatePencilPadP3BtnUI();
+      modal.classList.remove('hidden');
+      setPadModalMode(initialMode === 'numeric' ? 'numeric' : 'draw');
+      syncPencilPadDate('top', false);
+      lucide.createIcons();
+    }
+
+    function setPadModalMode(mode) {
+      padModalMode = mode === 'numeric' ? 'numeric' : 'draw';
+      const drawBtn = document.getElementById('padModeDrawBtn');
+      const numBtn = document.getElementById('padModeNumericBtn');
+      const drawTools = document.getElementById('padDrawToolsGroup');
+      const numTools = document.getElementById('padNumericToolsGroup');
+      const drawSubmit = document.getElementById('padDrawSubmitBtn');
+      const numSave = document.getElementById('padNumericSaveBtn');
+      const canvasWrap = document.getElementById('pencilCanvasWrapper');
+      const numericWrap = document.getElementById('pencilNumericWrapper');
+
+      if (padModalMode === 'numeric') {
+        if (drawBtn) drawBtn.className = 'px-2.5 py-1.5 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700 flex items-center gap-1 cursor-pointer transition';
+        if (numBtn) numBtn.className = 'px-2.5 py-1.5 rounded text-xs font-bold bg-teal-600 text-white flex items-center gap-1 cursor-pointer transition';
+        if (drawTools) drawTools.classList.add('hidden');
+        if (numTools) { numTools.classList.remove('hidden'); numTools.classList.add('flex'); }
+        if (drawSubmit) drawSubmit.classList.add('hidden');
+        if (numSave) numSave.classList.remove('hidden');
+        if (canvasWrap) canvasWrap.classList.add('hidden');
+        if (numericWrap) numericWrap.classList.remove('hidden');
+        renderNumericSheetTable();
+      } else {
+        if (drawBtn) drawBtn.className = 'px-2.5 py-1.5 rounded text-xs font-bold bg-indigo-600 text-white flex items-center gap-1 cursor-pointer transition';
+        if (numBtn) numBtn.className = 'px-2.5 py-1.5 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700 flex items-center gap-1 cursor-pointer transition';
+        if (drawTools) drawTools.classList.remove('hidden');
+        if (numTools) { numTools.classList.add('hidden'); numTools.classList.remove('flex'); }
+        if (drawSubmit) drawSubmit.classList.remove('hidden');
+        if (numSave) numSave.classList.add('hidden');
+        if (canvasWrap) canvasWrap.classList.remove('hidden');
+        if (numericWrap) numericWrap.classList.add('hidden');
+        redrawPencilCanvas();
+      }
+      lucide.createIcons();
+    }
+
+    function closePencilPadModal() {
+      const modal = document.getElementById('pencilPadModal');
+      if (modal) modal.classList.add('hidden');
+      showEditorP3 = pencilPadShowP3 || hasActiveP3Data(currentEditorSlots);
+      updateEditorP3ButtonsUI();
+      renderEditorGrid();
+    }
+
+    function syncPencilPadDate(source = 'top', loadStoredIfExists = true) {
+      const padDateInput = document.getElementById('pencilPadTopDateInput');
+      const dowBadge = document.getElementById('pencilPadTopDowBadge');
+      const dateStr = padDateInput ? padDateInput.value : '';
+      const dow = getDayOfWeekString(dateStr);
+      if (dowBadge) dowBadge.textContent = dow;
+      if (dateStr) {
+        const editDateEl = document.getElementById('editDate');
+        const editDowEl = document.getElementById('editDayOfWeek');
+        if (editDateEl) editDateEl.value = dateStr;
+        if (editDowEl) editDowEl.value = dow;
+
+        if (loadStoredIfExists && padModalMode === 'numeric') {
+          const existing = accumulatedRecords.find(r => r.date === dateStr);
+          if (existing) {
+            currentEditorSlots = JSON.parse(JSON.stringify(existing.slots || createBlankSlots()));
+            pencilPadShowP3 = hasActiveP3Data(currentEditorSlots);
+            updatePencilPadP3BtnUI();
+          } else {
+            currentEditorSlots = createBlankSlots();
+          }
+          renderEditorGrid();
+        }
+      }
+      if (padModalMode === 'numeric') {
+        renderNumericSheetTable();
+      } else {
+        redrawPencilCanvas();
+      }
+    }
+
+    function shiftPencilPadDate(deltaDays) {
+      const padDateInput = document.getElementById('pencilPadTopDateInput');
+      if (!padDateInput || !padDateInput.value) return;
+      const parts = padDateInput.value.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return;
+      const dt = new Date(parts[0], parts[1] - 1, parts[2] + deltaDays);
+      padDateInput.value = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      syncPencilPadDate('top', true);
+    }
+
+    function renderNumericSheetTable() {
+      const headerRow = document.getElementById('numericSheetHeaderRow');
+      const targetRow = document.getElementById('numericSheetTargetRow');
+      const tbody = document.getElementById('numericSheetBody');
+      const footerTotals = document.getElementById('numericSheetFooterTotals');
+      const footerDiffs = document.getElementById('numericSheetFooterDiffs');
+      if (!headerRow || !targetRow || !tbody || !footerTotals || !footerDiffs) return;
+
+      const padDate = document.getElementById('pencilPadTopDateInput')?.value || '';
+      const padDow = getDayOfWeekString(padDate);
+      const titleEl = document.getElementById('numericSheetTitle');
+      const savedBadge = document.getElementById('numericSheetSavedBadge');
+      if (titleEl) titleEl.textContent = `日付: ${padDate}（${padDow}） 数値直接入力シート`;
+      if (savedBadge) {
+        const exists = accumulatedRecords.some(r => r.date === padDate);
+        savedBadge.classList.toggle('hidden', !exists);
+      }
+
+      // Header Row 1: Staff Name + Difficulty Rank
+      headerRow.innerHTML = `<th class="py-2.5 px-2 border-r border-slate-700 sticky left-0 bg-slate-800 z-10 w-24">枠 / 時間</th>`;
+      targetRow.innerHTML = `<th class="py-1 px-2 border-r border-slate-200 sticky left-0 bg-slate-100 z-10 font-medium">基準(1枠/日)</th>`;
+      footerTotals.innerHTML = `<td class="py-2.5 px-2 border-r border-slate-200 sticky left-0 bg-slate-100 z-10 text-slate-800">個人日計</td>`;
+      footerDiffs.innerHTML = `<td class="py-1.5 px-2 border-r border-slate-200 sticky left-0 bg-slate-50 z-10 text-slate-500">基準差</td>`;
+
+      STAFF_LIST.forEach(staff => {
+        const th1 = document.createElement('th');
+        th1.className = `py-2 px-1.5 border-r border-slate-700 min-w-[64px] ${staff.id === 'kawaguchi' ? 'bg-slate-700' : ''}`;
+        th1.innerHTML = `<div class="font-bold text-sm">${staff.name}</div><div class="text-[11px] text-amber-300 font-semibold">${staff.rank}</div>`;
+        headerRow.appendChild(th1);
+
+        const th2 = document.createElement('th');
+        th2.className = `py-1 px-1 border-r border-slate-200 font-medium ${staff.id === 'kawaguchi' ? 'bg-amber-50 text-amber-900' : ''}`;
+        th2.textContent = `${staff.slotTarget}/${staff.dayTarget}`;
+        targetRow.appendChild(th2);
+
+        const tdTot = document.createElement('td');
+        tdTot.id = `num-col-total-${staff.id}`;
+        tdTot.className = 'py-2.5 px-1 border-r border-slate-200 text-slate-800 text-sm';
+        tdTot.textContent = '0';
+        footerTotals.appendChild(tdTot);
+
+        const tdDiff = document.createElement('td');
+        tdDiff.id = `num-col-diff-${staff.id}`;
+        tdDiff.className = 'py-1.5 px-1 border-r border-slate-200';
+        tdDiff.textContent = `-${staff.dayTarget}`;
+        footerDiffs.appendChild(tdDiff);
+      });
+
+      const thRowSum = document.createElement('th');
+      thRowSum.className = 'py-2 px-2 bg-slate-900 text-slate-200 w-16';
+      thRowSum.textContent = '枠計';
+      headerRow.appendChild(thRowSum);
+
+      const thTargetGrand = document.createElement('th');
+      thTargetGrand.className = 'py-1 px-2 font-semibold text-slate-700';
+      thTargetGrand.textContent = getTotalDayTarget().toLocaleString();
+      targetRow.appendChild(thTargetGrand);
+
+      const tdGrandTot = document.createElement('td');
+      tdGrandTot.id = 'num-grand-total';
+      tdGrandTot.className = 'py-2.5 px-2 bg-slate-200 text-slate-900 font-extrabold text-sm';
+      tdGrandTot.textContent = '0';
+      footerTotals.appendChild(tdGrandTot);
+
+      const tdGrandDiff = document.createElement('td');
+      tdGrandDiff.id = 'num-grand-diff';
+      tdGrandDiff.className = 'py-1.5 px-2 bg-slate-100 font-bold';
+      tdGrandDiff.textContent = `-${getTotalDayTarget()}`;
+      footerDiffs.appendChild(tdGrandDiff);
+
+      // Body rows
+      tbody.innerHTML = '';
+      const activeSlots = pencilPadShowP3 ? TIME_SLOTS : TIME_SLOTS.filter(s => s.id !== 'P3');
+      activeSlots.forEach(slot => {
+        const tr = document.createElement('tr');
+        tr.className = slot.id === 'P3' ? 'bg-amber-50/40' : 'hover:bg-slate-50/70';
+
+        const tdLabel = document.createElement('td');
+        tdLabel.className = `py-3 px-2 border-r border-slate-200 sticky left-0 z-10 text-left ${slot.id === 'P3' ? 'bg-amber-50 text-amber-900' : 'bg-white text-slate-700'}`;
+        tdLabel.innerHTML = `<div class="font-bold text-sm">${slot.label}</div><div class="text-[11px] text-slate-400">${slot.time}</div>`;
+        tr.appendChild(tdLabel);
+
+        STAFF_LIST.forEach(staff => {
+          const val = currentEditorSlots[slot.id]?.[staff.id] ?? 0;
+          const displayVal = val === 0 ? '' : String(val);
+          const td = document.createElement('td');
+          td.className = `p-1 border-r border-slate-200 ${staff.id === 'kawaguchi' ? 'bg-amber-50/30' : ''}`;
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.inputMode = 'numeric';
+          input.value = displayVal;
+          input.placeholder = String(staff.slotTarget);
+          input.className = `cell-input w-full text-center py-3 px-1 text-base font-bold rounded-lg transition placeholder:text-slate-300 placeholder:font-normal ${val === '↓' ? 'text-indigo-600 bg-indigo-50/60' : 'text-slate-900 bg-transparent'}`;
+          input.addEventListener('focus', () => {
+            activeNumericCell = { slotId: slot.id, staffId: staff.id, inputEl: input };
+            input.select();
+          });
+          input.addEventListener('input', (e) => {
+            const raw = e.target.value;
+            const norm = normalizeCellValue(raw);
+            currentEditorSlots[slot.id][staff.id] = norm;
+            if (norm === '↓') {
+              e.target.className = 'cell-input w-full text-center py-3 px-1 text-base font-bold rounded-lg transition placeholder:text-slate-300 placeholder:font-normal text-indigo-600 bg-indigo-50/60';
+            } else {
+              e.target.className = 'cell-input w-full text-center py-3 px-1 text-base font-bold rounded-lg transition placeholder:text-slate-300 placeholder:font-normal text-slate-900 bg-transparent';
+            }
+            recalculateNumericSheetTotals();
+          });
+          input.addEventListener('blur', (e) => {
+            const norm = normalizeCellValue(e.target.value);
+            currentEditorSlots[slot.id][staff.id] = norm;
+            e.target.value = norm === 0 ? '' : String(norm);
+            recalculateNumericSheetTotals();
+          });
+          td.appendChild(input);
+          tr.appendChild(td);
+        });
+
+        const tdRowTot = document.createElement('td');
+        tdRowTot.id = `num-row-total-${slot.id}`;
+        tdRowTot.className = 'py-2 px-2 bg-slate-50 font-bold text-slate-700 text-sm';
+        tdRowTot.textContent = '0';
+        tr.appendChild(tdRowTot);
+
+        tbody.appendChild(tr);
+      });
+
+      recalculateNumericSheetTotals();
+    }
+
+    function recalculateNumericSheetTotals() {
+      let grandTotal = 0;
+
+      TIME_SLOTS.forEach(slot => {
+        let rowSum = 0;
+        STAFF_LIST.forEach(staff => {
+          const v = currentEditorSlots[slot.id]?.[staff.id];
+          if (typeof v === 'number' && !isNaN(v)) rowSum += v;
+        });
+        const rowEl = document.getElementById(`num-row-total-${slot.id}`);
+        if (rowEl) rowEl.textContent = rowSum.toLocaleString();
+      });
+
+      STAFF_LIST.forEach(staff => {
+        let colSum = 0;
+        TIME_SLOTS.forEach(slot => {
+          const v = currentEditorSlots[slot.id]?.[staff.id];
+          if (typeof v === 'number' && !isNaN(v)) colSum += v;
+        });
+        grandTotal += colSum;
+        const diff = colSum - staff.dayTarget;
+
+        const colTotEl = document.getElementById(`num-col-total-${staff.id}`);
+        const colDiffEl = document.getElementById(`num-col-diff-${staff.id}`);
+        if (colTotEl) colTotEl.textContent = colSum.toLocaleString();
+        if (colDiffEl) {
+          colDiffEl.textContent = diff > 0 ? `+${diff}` : String(diff);
+          if (Math.abs(diff) <= 5) {
+            colDiffEl.className = 'py-1.5 px-1 border-r border-slate-200 text-emerald-700 bg-emerald-50/70';
+          } else if (Math.abs(diff) > 20) {
+            colDiffEl.className = 'py-1.5 px-1 border-r border-slate-200 text-rose-700 bg-rose-50/70';
+          } else {
+            colDiffEl.className = 'py-1.5 px-1 border-r border-slate-200 text-amber-700 bg-amber-50/60';
+          }
+        }
+      });
+
+      const totalDayTarget = getTotalDayTarget();
+      const grandDiff = grandTotal - totalDayTarget;
+      const grandTotEl = document.getElementById('num-grand-total');
+      const grandDiffEl = document.getElementById('num-grand-diff');
+      const summaryEl = document.getElementById('numericSheetSummaryText');
+      if (grandTotEl) grandTotEl.textContent = grandTotal.toLocaleString();
+      if (grandDiffEl) {
+        grandDiffEl.textContent = grandDiff > 0 ? `+${grandDiff}` : String(grandDiff);
+        grandDiffEl.className = `py-1.5 px-2 font-bold ${Math.abs(grandDiff) <= 60 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`;
+      }
+      if (summaryEl) {
+        summaryEl.textContent = `日計: ${grandTotal.toLocaleString()}（基準${totalDayTarget.toLocaleString()}との差: ${grandDiff >= 0 ? '+' : ''}${grandDiff}）`;
+      }
+    }
+
+    function insertQuickNumericValue(valueType) {
+      if (!activeNumericCell || !activeNumericCell.inputEl) {
+        showToast('先に入力したいセルをタップして選択してください', 'info');
+        return;
+      }
+      const { slotId, staffId, inputEl } = activeNumericCell;
+      let valToSet = 0;
+      if (valueType === 'target') {
+        const staff = STAFF_LIST.find(s => s.id === staffId);
+        valToSet = staff ? staff.slotTarget : 110;
+      } else if (valueType === '↓') {
+        valToSet = '↓';
+      } else {
+        valToSet = 0;
+      }
+      currentEditorSlots[slotId][staffId] = valToSet;
+      inputEl.value = valToSet === 0 ? '' : String(valToSet);
+      inputEl.className = `cell-input w-full text-center py-3 px-1 text-base font-bold rounded-lg transition placeholder:text-slate-300 placeholder:font-normal ${valToSet === '↓' ? 'text-indigo-600 bg-indigo-50/60' : 'text-slate-900 bg-transparent'}`;
+      recalculateNumericSheetTotals();
+    }
+
+    function fillNumericSheetWithTargets() {
+      const targetSlots = ['A5', 'A6', 'P1', 'P2'];
+      targetSlots.forEach(slotId => {
+        STAFF_LIST.forEach(staff => {
+          currentEditorSlots[slotId][staff.id] = staff.slotTarget;
+        });
+      });
+      renderNumericSheetTable();
+      showToast('A5〜P2に全作業者の基準工数を一括セットしました', 'success');
+    }
+
+    function clearNumericSheetValues() {
+      currentEditorSlots = createBlankSlots();
+      renderNumericSheetTable();
+      showToast('入力数値をすべてクリアしました', 'info');
+    }
+
+    function saveNumericSheetToStorage() {
+      const padDate = document.getElementById('pencilPadTopDateInput')?.value || '';
+      const padDow = getDayOfWeekString(padDate);
+      if (!padDate) {
+        showToast('日付を選択してください', 'error');
+        return;
+      }
+      document.getElementById('editDate').value = padDate;
+      document.getElementById('editDayOfWeek').value = padDow;
+      upsertDailyRecord({
+        date: padDate,
+        dayOfWeek: padDow,
+        slots: currentEditorSlots
+      });
+      saveRecordsToStorage();
+      showEditorP3 = pencilPadShowP3 || hasActiveP3Data(currentEditorSlots);
+      updateEditorP3ButtonsUI();
+      renderEditorGrid();
+      renderAccumulatedTable();
+      renderSummaryTable();
+      renderNumericSheetTable();
+      showToast(`${padDate}（${padDow}）の数値データを蓄積データに登録しました！`, 'success');
+    }
+
+    function sanitizeApiKey(rawKey) {
+      if (!rawKey) return '';
+      return String(rawKey).replace(/[\s\u3000\r\n]+/g, '').trim();
+    }
+
+    function getActiveApiKey() {
+      let stored = '';
+      try {
+        stored = sanitizeApiKey(localStorage.getItem(API_KEY_STORAGE_KEY) || '');
+      } catch (e) {
+        stored = '';
+      }
+      return stored || sanitizeApiKey(runtimeFallbackApiKey);
+    }
+
+    function updateApiKeyStatusUI() {
+      const badge = document.getElementById('apiKeyStatusBadge');
+      if (!badge) return;
+      const key = getActiveApiKey();
+      if (key) {
+        badge.textContent = '設定済';
+        badge.className = 'px-1.5 py-0.5 text-[10px] rounded bg-emerald-500/20 text-emerald-300 font-bold';
+      } else {
+        badge.textContent = '未設定';
+        badge.className = 'px-1.5 py-0.5 text-[10px] rounded bg-amber-500/20 text-amber-300 font-bold';
+      }
+    }
+
+    function openApiKeyModal(showGuidance = false) {
+      const input = document.getElementById('geminiApiKeyInput');
+      const banner = document.getElementById('apiKeyGuidanceBanner');
+      if (input) {
+        input.value = getActiveApiKey();
+        input.type = 'password';
+      }
+      if (banner) {
+        banner.classList.toggle('hidden', !showGuidance);
+      }
+      document.getElementById('apiKeyModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeApiKeyModal() {
+      document.getElementById('apiKeyModal').classList.add('hidden');
+    }
+
+    function toggleApiKeyVisibility() {
+      const input = document.getElementById('geminiApiKeyInput');
+      const icon = document.getElementById('apiKeyEyeIcon');
+      if (!input) return;
+      if (input.type === 'password') {
+        input.type = 'text';
+        if (icon) icon.setAttribute('data-lucide', 'eye-off');
+      } else {
+        input.type = 'password';
+        if (icon) icon.setAttribute('data-lucide', 'eye');
+      }
+      lucide.createIcons();
+    }
+
+    function saveApiKeyFromModal() {
+      const input = document.getElementById('geminiApiKeyInput');
+      const cleaned = sanitizeApiKey(input ? input.value : '');
+      if (!cleaned) {
+        showToast('APIキーを入力してください', 'error');
+        return;
+      }
+      runtimeFallbackApiKey = cleaned;
+      try {
+        localStorage.setItem(API_KEY_STORAGE_KEY, cleaned);
+      } catch (e) {
+        console.warn('localStorage API key write restricted, keeping in memory:', e);
+      }
+      updateApiKeyStatusUI();
+      closeApiKeyModal();
+      showToast('Gemini APIキーを保存しました！', 'success');
+    }
+
+    function clearSavedApiKey() {
+      runtimeFallbackApiKey = '';
+      try {
+        localStorage.removeItem(API_KEY_STORAGE_KEY);
+      } catch (e) {
+        console.warn('localStorage API key remove skipped:', e);
+      }
+      const input = document.getElementById('geminiApiKeyInput');
+      if (input) input.value = '';
+      updateApiKeyStatusUI();
+      showToast('保存されていたAPIキーをクリアしました', 'info');
+    }
+
+    // =========================================================================
+    // 3. TAB NAVIGATION & EDITOR TABLE
+    // =========================================================================
+    function switchTab(tabName) {
+      const views = ['scan', 'accumulated', 'summary'];
+      views.forEach(v => {
+        const viewEl = document.getElementById(`view-${v}`);
+        const btnEl = document.getElementById(`tab-${v}`);
+        if (v === tabName) {
+          viewEl.classList.remove('hidden');
+          btnEl.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition bg-blue-600 text-white shadow-sm cursor-pointer';
+        } else {
+          viewEl.classList.add('hidden');
+          btnEl.className = 'tab-btn inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 cursor-pointer';
+        }
+      });
+      if (tabName === 'accumulated') renderAccumulatedTable();
+      if (tabName === 'summary') renderSummaryTable();
+      lucide.createIcons();
+    }
+
+    function initEditorTableStructure() {
+      const theadRow1 = document.getElementById('editorStaffHeaderRow');
+      const theadRow2 = document.getElementById('staffMetaRow');
+      const footerTotals = document.getElementById('editorFooterTotals');
+      const footerDiffs = document.getElementById('editorFooterDiffs');
+      if (!theadRow1 || !theadRow2 || !footerTotals || !footerDiffs) return;
+
+      const row1LastTh = theadRow1.lastElementChild;
+      const row2LastTh = theadRow2.lastElementChild;
+
+      STAFF_LIST.forEach(staff => {
+        const th1 = document.createElement('th');
+        th1.className = `py-2 px-1.5 border-r border-slate-700 min-w-[54px] ${staff.id === 'kawaguchi' ? 'bg-slate-700' : ''}`;
+        th1.innerHTML = `<div class="font-bold">${staff.name}</div><div id="editor-staff-rank-${staff.id}" onclick="openStaffRankModal()" class="text-[10px] text-amber-300 hover:text-white underline decoration-dotted cursor-pointer font-semibold" title="クリックして難易度を編集">${staff.rank}</div>`;
+        theadRow1.insertBefore(th1, row1LastTh);
+
+        const th2 = document.createElement('th');
+        th2.id = `editor-staff-target-${staff.id}`;
+        th2.className = `py-1 px-1 border-r border-slate-200 font-medium cursor-pointer hover:bg-blue-50 ${staff.id === 'kawaguchi' ? 'bg-amber-50 text-amber-900' : ''}`;
+        th2.title = 'クリックして基準工数を編集';
+        th2.onclick = openStaffRankModal;
+        th2.textContent = `${staff.slotTarget}/${staff.dayTarget}`;
+        theadRow2.insertBefore(th2, row2LastTh);
+
+        const tdTot = document.createElement('td');
+        tdTot.id = `editor-col-total-${staff.id}`;
+        tdTot.className = 'py-2.5 px-1 border-r border-slate-200 text-slate-800';
+        tdTot.textContent = '0';
+        footerTotals.appendChild(tdTot);
+
+        const tdDiff = document.createElement('td');
+        tdDiff.id = `editor-col-diff-${staff.id}`;
+        tdDiff.className = 'py-1.5 px-1 border-r border-slate-200';
+        tdDiff.textContent = `-${staff.dayTarget}`;
+        footerDiffs.appendChild(tdDiff);
+      });
+
+      const grandTotTd = document.createElement('td');
+      grandTotTd.id = 'editor-grand-total';
+      grandTotTd.className = 'py-2.5 px-2 bg-slate-200 text-slate-900 font-extrabold';
+      grandTotTd.textContent = '0';
+      footerTotals.appendChild(grandTotTd);
+
+      const grandDiffTd = document.createElement('td');
+      grandDiffTd.id = 'editor-grand-diff';
+      grandDiffTd.className = 'py-1.5 px-2 bg-slate-100 font-bold';
+      grandDiffTd.textContent = `-${getTotalDayTarget()}`;
+      footerDiffs.appendChild(grandDiffTd);
+      refreshEditorStaffHeaderRanks();
+    }
+
+    function setNextSuggestedDate() {
+      const dateInput = document.getElementById('editDate');
+      if (!dateInput) return;
+      if (accumulatedRecords.length > 0) {
+        const lastDate = accumulatedRecords[accumulatedRecords.length - 1].date;
+        const parts = lastDate.split('-').map(Number);
+        if (parts.length === 3 && !parts.some(isNaN)) {
+          const nextDt = new Date(parts[0], parts[1] - 1, parts[2] + 1);
+          const yyyy = nextDt.getFullYear();
+          const mm = String(nextDt.getMonth() + 1).padStart(2, '0');
+          const dd = String(nextDt.getDate()).padStart(2, '0');
+          dateInput.value = `${yyyy}-${mm}-${dd}`;
+          updateDayOfWeekFromDate();
+          return;
+        }
+      }
+      const today = new Date();
+      dateInput.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+      updateDayOfWeekFromDate();
+    }
+
+    function updateDayOfWeekFromDate() {
+      const dateStr = document.getElementById('editDate')?.value || '';
+      const dowSelect = document.getElementById('editDayOfWeek');
+      if (dowSelect && dateStr) {
+        dowSelect.value = getDayOfWeekString(dateStr);
+      }
+      syncEditorHeaderToBatch();
+    }
+
+    function syncEditorHeaderToBatch() {
+      if (activeBatchIndex >= 0 && detectedBatchDays[activeBatchIndex]) {
+        const dateVal = document.getElementById('editDate')?.value || '';
+        const dowVal = document.getElementById('editDayOfWeek')?.value || '';
+        detectedBatchDays[activeBatchIndex].date = dateVal;
+        detectedBatchDays[activeBatchIndex].dayOfWeek = dowVal;
+        renderMultiDayBatchBar();
+      }
+    }
+
+    function toggleEditorP3Visibility() {
+      showEditorP3 = !showEditorP3;
+      updateEditorP3ButtonsUI();
+      renderEditorGrid();
+    }
+
+    function setP3ZeroAndHide() {
+      STAFF_LIST.forEach(s => {
+        currentEditorSlots.P3[s.id] = 0;
+      });
+      showEditorP3 = false;
+      updateEditorP3ButtonsUI();
+      renderEditorGrid();
+    }
+
+    function updateEditorP3ButtonsUI() {
+      const toggleBtn = document.getElementById('toggleEditorP3Btn');
+      const clearBtn = document.getElementById('clearEditorP3Btn');
+      if (!toggleBtn || !clearBtn) return;
+      if (showEditorP3) {
+        toggleBtn.innerHTML = '<i data-lucide="minus-circle" class="w-3.5 h-3.5"></i><span>P3（残業枠）を隠す</span>';
+        toggleBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400 bg-amber-100 text-amber-900 transition cursor-pointer';
+        clearBtn.classList.remove('hidden');
+      } else {
+        toggleBtn.innerHTML = '<i data-lucide="plus-circle" class="w-3.5 h-3.5"></i><span>＋ P3（残業枠）を表示</span>';
+        toggleBtn.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 transition cursor-pointer';
+        clearBtn.classList.add('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function normalizeCellValue(raw) {
+      if (raw === null || raw === undefined) return 0;
+      const str = String(raw).trim();
+      if (str === '' || str === '0' || str === '-' || str === 'ー') return 0;
+      if (str === '↓' || str === '↓' || str.toLowerCase() === 'down' || str === '〃') return '↓';
+      const num = parseInt(str.replace(/[^\d]/g, ''), 10);
+      return isNaN(num) ? 0 : num;
+    }
+
+    function renderEditorGrid() {
+      const tbody = document.getElementById('editorTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const visibleSlots = showEditorP3 ? TIME_SLOTS : TIME_SLOTS.filter(s => s.id !== 'P3');
+
+      visibleSlots.forEach(slot => {
+        const tr = document.createElement('tr');
+        tr.className = slot.id === 'P3' ? 'bg-amber-50/40' : 'hover:bg-slate-50/70';
+
+        const tdLabel = document.createElement('td');
+        tdLabel.className = `py-1.5 px-2 border-r border-slate-200 sticky left-0 z-10 text-left ${slot.id === 'P3' ? 'bg-amber-50 text-amber-900' : 'bg-white text-slate-700'}`;
+        tdLabel.innerHTML = `<div class="font-bold text-xs">${slot.label}</div><div class="text-[10px] text-slate-400">${slot.time}</div>`;
+        tr.appendChild(tdLabel);
+
+        STAFF_LIST.forEach(staff => {
+          const val = currentEditorSlots[slot.id]?.[staff.id] ?? 0;
+          const displayVal = val === 0 ? '' : String(val);
+          const td = document.createElement('td');
+          td.className = `p-0.5 border-r border-slate-200 ${staff.id === 'kawaguchi' ? 'bg-amber-50/30' : ''}`;
+
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.inputMode = 'text';
+          input.value = displayVal;
+          input.placeholder = '0';
+          input.className = `cell-input w-full text-center py-1.5 px-1 text-xs sm:text-sm font-semibold rounded transition ${val === '↓' ? 'text-indigo-600 bg-indigo-50/50 font-bold' : 'text-slate-800 bg-transparent'}`;
+          input.addEventListener('change', (e) => {
+            const norm = normalizeCellValue(e.target.value);
+            currentEditorSlots[slot.id][staff.id] = norm;
+            e.target.value = norm === 0 ? '' : String(norm);
+            e.target.className = `cell-input w-full text-center py-1.5 px-1 text-xs sm:text-sm font-semibold rounded transition ${norm === '↓' ? 'text-indigo-600 bg-indigo-50/50 font-bold' : 'text-slate-800 bg-transparent'}`;
+            recalculateEditorTotals();
+            if (activeBatchIndex >= 0 && detectedBatchDays[activeBatchIndex]) {
+              detectedBatchDays[activeBatchIndex].slots = JSON.parse(JSON.stringify(currentEditorSlots));
+            }
+          });
+          td.appendChild(input);
+          tr.appendChild(td);
+        });
+
+        const tdRowTot = document.createElement('td');
+        tdRowTot.id = `editor-row-total-${slot.id}`;
+        tdRowTot.className = 'py-1.5 px-2 bg-slate-50 font-bold text-slate-700';
+        tdRowTot.textContent = '0';
+        tr.appendChild(tdRowTot);
+
+        tbody.appendChild(tr);
+      });
+
+      recalculateEditorTotals();
+    }
+
+    function recalculateEditorTotals() {
+      let grandTotal = 0;
+
+      TIME_SLOTS.forEach(slot => {
+        let rowSum = 0;
+        STAFF_LIST.forEach(staff => {
+          const v = currentEditorSlots[slot.id]?.[staff.id];
+          if (typeof v === 'number' && !isNaN(v)) rowSum += v;
+        });
+        const rowEl = document.getElementById(`editor-row-total-${slot.id}`);
+        if (rowEl) rowEl.textContent = rowSum.toLocaleString();
+      });
+
+      STAFF_LIST.forEach(staff => {
+        let colSum = 0;
+        TIME_SLOTS.forEach(slot => {
+          const v = currentEditorSlots[slot.id]?.[staff.id];
+          if (typeof v === 'number' && !isNaN(v)) colSum += v;
+        });
+        grandTotal += colSum;
+        const diff = colSum - staff.dayTarget;
+
+        const colTotEl = document.getElementById(`editor-col-total-${staff.id}`);
+        const colDiffEl = document.getElementById(`editor-col-diff-${staff.id}`);
+        if (colTotEl) colTotEl.textContent = colSum.toLocaleString();
+        if (colDiffEl) {
+          colDiffEl.textContent = diff > 0 ? `+${diff}` : String(diff);
+          if (Math.abs(diff) <= 5) {
+            colDiffEl.className = 'py-1.5 px-1 border-r border-slate-200 text-emerald-700 bg-emerald-50/70';
+          } else if (Math.abs(diff) > 20) {
+            colDiffEl.className = 'py-1.5 px-1 border-r border-slate-200 text-rose-700 bg-rose-50/70';
+          } else {
+            colDiffEl.className = 'py-1.5 px-1 border-r border-slate-200 text-amber-700 bg-amber-50/60';
+          }
+        }
+      });
+
+      const totalDayTarget = getTotalDayTarget();
+      const grandDiff = grandTotal - totalDayTarget;
+      const grandTotEl = document.getElementById('editor-grand-total');
+      const grandDiffEl = document.getElementById('editor-grand-diff');
+      const summaryEl = document.getElementById('editorTotalSummary');
+      if (grandTotEl) grandTotEl.textContent = grandTotal.toLocaleString();
+      if (grandDiffEl) {
+        grandDiffEl.textContent = grandDiff > 0 ? `+${grandDiff}` : String(grandDiff);
+        grandDiffEl.className = `py-1.5 px-2 font-bold ${Math.abs(grandDiff) <= 60 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`;
+      }
+      if (summaryEl) {
+        summaryEl.textContent = `日計: ${grandTotal.toLocaleString()}（基準${totalDayTarget.toLocaleString()}との差: ${grandDiff >= 0 ? '+' : ''}${grandDiff}）`;
+      }
+    }
+
+    function resetEditorToBlank() {
+      currentEditorSlots = createBlankSlots();
+      showEditorP3 = false;
+      updateEditorP3ButtonsUI();
+      detectedBatchDays = [];
+      activeBatchIndex = -1;
+      document.getElementById('multiDayBatchBar').classList.add('hidden');
+      setNextSuggestedDate();
+      renderEditorGrid();
+      showToast('入力表を空欄にリセットしました', 'info');
+    }
+
+    function upsertDailyRecord(recordObj) {
+      const idx = accumulatedRecords.findIndex(r => r.date === recordObj.date);
+      const cleanCopy = JSON.parse(JSON.stringify(recordObj));
+      if (idx >= 0) {
+        accumulatedRecords[idx] = cleanCopy;
+      } else {
+        accumulatedRecords.push(cleanCopy);
+      }
+    }
+
+    function saveCurrentGridToStorage() {
+      const dateStr = document.getElementById('editDate').value;
+      const dowStr = document.getElementById('editDayOfWeek').value;
+      if (!dateStr) {
+        showToast('日付を選択してください', 'error');
+        return;
+      }
+      upsertDailyRecord({
+        date: dateStr,
+        dayOfWeek: dowStr,
+        slots: currentEditorSlots
+      });
+      saveRecordsToStorage();
+      renderAccumulatedTable();
+      renderSummaryTable();
+      showToast(`${dateStr}（${dowStr}）の工数データを蓄積データに登録しました！`, 'success');
+    }
+
+    function saveAllDetectedDaysToStorage() {
+      if (!detectedBatchDays.length) return;
+      detectedBatchDays.forEach(day => {
+        if (day.date) {
+          upsertDailyRecord({
+            date: day.date,
+            dayOfWeek: day.dayOfWeek || getDayOfWeekString(day.date),
+            slots: day.slots
+          });
+        }
+      });
+      saveRecordsToStorage();
+      renderAccumulatedTable();
+      renderSummaryTable();
+      showToast(`検出した ${detectedBatchDays.length}日分 をすべて蓄積データへ一括登録しました！`, 'success');
+    }
+
+    function renderMultiDayBatchBar() {
+      const bar = document.getElementById('multiDayBatchBar');
+      const countLabel = document.getElementById('multiDayCountLabel');
+      const tabsContainer = document.getElementById('multiDayTabsContainer');
+      if (!bar || !tabsContainer) return;
+
+      if (detectedBatchDays.length <= 1) {
+        bar.classList.add('hidden');
+        return;
+      }
+
+      bar.classList.remove('hidden');
+      if (countLabel) {
+        countLabel.textContent = `シート内から ${detectedBatchDays.length}日分 のデータを検出しました（タブで切替・確認できます）`;
+      }
+      tabsContainer.innerHTML = '';
+
+      detectedBatchDays.forEach((day, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = idx === activeBatchIndex;
+        btn.className = isActive
+          ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white shadow-xs cursor-pointer'
+          : 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-800 border border-indigo-200 hover:bg-indigo-100 cursor-pointer';
+        btn.textContent = `${day.date || '日付未設定'} (${day.dayOfWeek || '-'})`;
+        btn.onclick = () => selectDetectedBatchDay(idx);
+        tabsContainer.appendChild(btn);
+      });
+    }
+
+    function selectDetectedBatchDay(idx) {
+      if (idx < 0 || idx >= detectedBatchDays.length) return;
+      activeBatchIndex = idx;
+      const day = detectedBatchDays[idx];
+      document.getElementById('editDate').value = day.date || '';
+      document.getElementById('editDayOfWeek').value = day.dayOfWeek || getDayOfWeekString(day.date);
+      currentEditorSlots = JSON.parse(JSON.stringify(day.slots || createBlankSlots()));
+      showEditorP3 = hasActiveP3Data(currentEditorSlots);
+      updateEditorP3ButtonsUI();
+      renderEditorGrid();
+      renderMultiDayBatchBar();
+    }
+
+    // =========================================================================
+    // 4. ACCUMULATED TABLE (TAB 2) & DAILY SUMMARY (TAB 3)
+    // =========================================================================
+    function cycleAccumulatedP3Mode() {
+      const modes = ['auto', 'show', 'hide'];
+      const nextIdx = (modes.indexOf(accumulatedP3Mode) + 1) % modes.length;
+      accumulatedP3Mode = modes[nextIdx];
+      const label = document.getElementById('accumulatedP3ModeLabel');
+      if (label) {
+        if (accumulatedP3Mode === 'auto') label.textContent = 'P3（残業枠）: 自動（稼働日のみ）';
+        else if (accumulatedP3Mode === 'show') label.textContent = 'P3（残業枠）: 常に表示';
+        else label.textContent = 'P3（残業枠）: 常に非表示';
+      }
+      renderAccumulatedTable();
+    }
+
+    function populateFilterDateDropdown() {
+      const select = document.getElementById('filterDateSelect');
+      if (!select) return;
+      const prevVal = select.value;
+      select.innerHTML = '<option value="ALL">すべての日付を表示</option>';
+      accumulatedRecords.forEach(rec => {
+        const opt = document.createElement('option');
+        opt.value = rec.date;
+        opt.textContent = `${rec.date} (${rec.dayOfWeek})`;
+        select.appendChild(opt);
+      });
+      if (Array.from(select.options).some(o => o.value === prevVal)) {
+        select.value = prevVal;
+      }
+    }
+
+    function renderAccumulatedTable() {
+      populateFilterDateDropdown();
+      const tbody = document.getElementById('accumulatedTableBody');
+      const filterDate = document.getElementById('filterDateSelect')?.value || 'ALL';
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const targetRecords = filterDate === 'ALL'
+        ? accumulatedRecords
+        : accumulatedRecords.filter(r => r.date === filterDate);
+
+      if (targetRecords.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="17" class="py-8 text-slate-400">登録されているデータがありません</td></tr>';
+        return;
+      }
+
+      targetRecords.forEach((rec, recIdx) => {
+        const p3Active = hasActiveP3Data(rec.slots);
+        const slotsToRender = TIME_SLOTS.filter(s => {
+          if (s.id !== 'P3') return true;
+          if (accumulatedP3Mode === 'show') return true;
+          if (accumulatedP3Mode === 'hide') return false;
+          return p3Active;
+        });
+
+        const groupBg = recIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70';
+
+        slotsToRender.forEach((slot, sIdx) => {
+          const tr = document.createElement('tr');
+          tr.className = `${groupBg} ${sIdx === 0 ? 'border-t-2 border-slate-300' : ''} hover:bg-blue-50/40`;
+
+          let rowSum = 0;
+          const cellsHtml = STAFF_LIST.map(staff => {
+            const val = rec.slots?.[slot.id]?.[staff.id] ?? 0;
+            if (typeof val === 'number' && !isNaN(val)) rowSum += val;
+            const display = val === 0 ? '<span class="text-slate-300">-</span>' : (val === '↓' ? '<span class="text-indigo-600 font-bold">↓</span>' : val);
+            return `<td class="py-1.5 px-2 border-r border-slate-200 ${staff.id === 'kawaguchi' ? 'bg-amber-50/30' : ''}">${display}</td>`;
+          }).join('');
+
+          const dateCell = sIdx === 0
+            ? `<td rowspan="${slotsToRender.length}" class="py-2 px-3 border-r border-slate-200 font-bold text-slate-800 align-middle">${rec.date}</td>
+               <td rowspan="${slotsToRender.length}" class="py-2 px-2 border-r border-slate-200 font-semibold text-slate-600 align-middle">${rec.dayOfWeek}</td>`
+            : '';
+
+          const actionCell = sIdx === 0
+            ? `<td rowspan="${slotsToRender.length}" class="py-2 px-2 align-middle">
+                <div class="flex items-center justify-center gap-1">
+                  <button type="button" onclick="editStoredRecord('${rec.date}')" class="px-2 py-1 text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-700 rounded cursor-pointer">編集</button>
+                  <button type="button" onclick="confirmDeleteRecord('${rec.date}')" class="px-2 py-1 text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 rounded cursor-pointer">削除</button>
+                </div>
+              </td>`
+            : '';
+
+          tr.innerHTML = `
+            ${dateCell}
+            <td class="py-1.5 px-2.5 border-r border-slate-200 font-bold text-xs ${slot.id === 'P3' ? 'text-amber-700 bg-amber-50' : 'text-slate-600'}">${slot.label}</td>
+            ${cellsHtml}
+            <td class="py-1.5 px-3 border-r border-slate-200 font-bold bg-slate-100/70 text-slate-800">${rowSum.toLocaleString()}</td>
+            ${actionCell}
+          `;
+          tbody.appendChild(tr);
+        });
+      });
+    }
+
+    function editStoredRecord(dateStr) {
+      const rec = accumulatedRecords.find(r => r.date === dateStr);
+      if (!rec) return;
+      detectedBatchDays = [];
+      activeBatchIndex = -1;
+      document.getElementById('multiDayBatchBar').classList.add('hidden');
+      document.getElementById('editDate').value = rec.date;
+      document.getElementById('editDayOfWeek').value = rec.dayOfWeek || getDayOfWeekString(rec.date);
+      currentEditorSlots = JSON.parse(JSON.stringify(rec.slots || createBlankSlots()));
+      showEditorP3 = hasActiveP3Data(currentEditorSlots);
+      updateEditorP3ButtonsUI();
+      renderEditorGrid();
+      switchTab('scan');
+      showToast(`${rec.date}（${rec.dayOfWeek}）のデータを編集画面に呼び出しました`, 'info');
+    }
+
+    function confirmDeleteRecord(dateStr) {
+      openConfirmModal(
+        'データの削除確認',
+        `${dateStr} の工数データを蓄積一覧から削除しますか？`,
+        () => {
+          accumulatedRecords = accumulatedRecords.filter(r => r.date !== dateStr);
+          saveRecordsToStorage();
+          renderAccumulatedTable();
+          renderSummaryTable();
+          showToast(`${dateStr} のデータを削除しました`, 'info');
+        }
+      );
+    }
+
+    function renderSummaryTable() {
+      const tbody = document.getElementById('summaryTableBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      if (accumulatedRecords.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="17" class="py-8 text-slate-400">集計対象のデータがありません</td></tr>';
+        return;
+      }
+
+      accumulatedRecords.forEach(rec => {
+        const p3Active = hasActiveP3Data(rec.slots);
+        let grandTotal = 0;
+
+        const staffCells = STAFF_LIST.map(staff => {
+          let sum = 0;
+          TIME_SLOTS.forEach(slot => {
+            const v = rec.slots?.[slot.id]?.[staff.id];
+            if (typeof v === 'number' && !isNaN(v)) sum += v;
+          });
+          grandTotal += sum;
+          const diff = sum - staff.dayTarget;
+          let colorClass = 'text-slate-800';
+          if (Math.abs(diff) <= 5) colorClass = 'text-emerald-700 font-semibold';
+          else if (Math.abs(diff) > 20) colorClass = 'text-rose-700 font-bold bg-rose-50/50';
+          return `<td class="py-2 px-2 border-r border-slate-200 ${colorClass}">${sum}</td>`;
+        }).join('');
+        const totalDayTarget = getTotalDayTarget();
+        const grandDiff = grandTotal - totalDayTarget;
+        const diffBadge = grandDiff >= 0 ? `+${grandDiff}` : String(grandDiff);
+
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="py-2 px-3 border-r border-slate-200 font-bold text-slate-800">${rec.date}</td>
+          <td class="py-2 px-2 border-r border-slate-200 text-slate-600">${rec.dayOfWeek}</td>
+          <td class="py-2 px-2.5 border-r border-slate-200 text-xs font-bold ${p3Active ? 'text-amber-700 bg-amber-50' : 'text-slate-500'}">${p3Active ? 'P3(残業)' : 'P2定時'}</td>
+          ${staffCells}
+          <td class="py-2 px-3 border-r border-slate-200 font-extrabold text-slate-900 bg-slate-100">${grandTotal.toLocaleString()}</td>
+          <td class="py-2 px-3 font-bold ${Math.abs(grandDiff) <= 60 ? 'text-emerald-700 bg-emerald-50' : 'text-amber-700 bg-amber-50'}">${diffBadge}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // =========================================================================
+    // 5. IMAGE / PDF UPLOAD & AI ANALYSIS (GEMINI API)
+    // =========================================================================
+    function setupDragAndDrop() {
+      const dz = document.getElementById('dropZone');
+      if (!dz) return;
+      ['dragenter', 'dragover'].forEach(evt => {
+        dz.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dz.classList.add('border-blue-500', 'bg-blue-50/50');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dz.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dz.classList.remove('border-blue-500', 'bg-blue-50/50');
+        });
+      });
+      dz.addEventListener('drop', (e) => {
+        const files = e.dataTransfer?.files;
+        if (files && files.length > 0) {
+          processUploadedFile(files[0]);
+        }
+      });
+    }
+
+    function handleDropzoneClick(e) {
+      if (e.target.closest('button')) return;
+      if (!currentImageBase64) {
+        document.getElementById('imageInput')?.click();
+      }
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (file) {
+        processUploadedFile(file);
+        event.target.value = '';
+      }
+    }
+
+    async function processUploadedFile(file) {
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      if (isPdf) {
+        await loadPdfFile(file);
+      } else {
+        pdfDocument = null;
+        document.getElementById('pdfControlsBar').classList.add('hidden');
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const dataUrl = e.target.result;
+          setPreviewImageDataUrl(dataUrl, file.name);
+          analyzeCurrentImage();
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    async function loadPdfFile(file) {
+      if (typeof pdfjsLib === 'undefined') {
+        showToast('PDF読込ライブラリの読み込みに失敗しました', 'error');
+        return;
+      }
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        pdfDocument = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        totalPdfPages = pdfDocument.numPages;
+        currentPdfPage = 1;
+        document.getElementById('pdfControlsBar').classList.remove('hidden');
+        await renderPdfPageToPreview(currentPdfPage, file.name);
+        analyzeCurrentImage();
+      } catch (e) {
+        showToast('PDFファイルの読み込みに失敗しました: ' + e.message, 'error');
+      }
+    }
+
+    async function changePdfPage(delta) {
+      if (!pdfDocument) return;
+      const next = currentPdfPage + delta;
+      if (next < 1 || next > totalPdfPages) return;
+      currentPdfPage = next;
+      await renderPdfPageToPreview(currentPdfPage);
+    }
+
+    async function renderPdfPageToPreview(pageNum, fileName = '') {
+      if (!pdfDocument) return;
+      const page = await pdfDocument.getPage(pageNum);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+
+      document.getElementById('pdfPageIndicator').textContent = `${pageNum} / ${totalPdfPages} ページ`;
+      document.getElementById('pdfPrevBtn').disabled = pageNum <= 1;
+      document.getElementById('pdfNextBtn').disabled = pageNum >= totalPdfPages;
+      setPreviewImageDataUrl(dataUrl, fileName ? `${fileName} (P.${pageNum})` : `PDF P.${pageNum}`);
+    }
+
+    function setPreviewImageDataUrl(dataUrl, labelText = '') {
+      const parts = dataUrl.split(',');
+      const mimeMatch = parts[0].match(/data:(.*?);/);
+      currentImageMime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+      currentImageBase64 = parts[1] || '';
+
+      const img = document.getElementById('previewImage');
+      img.src = dataUrl;
+      img.classList.remove('hidden');
+      document.getElementById('uploadPlaceholder').classList.add('hidden');
+      document.getElementById('zoomToggleBtn').classList.remove('hidden');
+      document.getElementById('reanalyzeBtn').classList.remove('hidden');
+      document.getElementById('reanalyzeBtn').disabled = false;
+      document.getElementById('splitScanActionBox').classList.remove('hidden');
+
+      if (labelText) {
+        document.getElementById('previewHeaderLabel').textContent = labelText;
+      }
+    }
+
+    function toggleImageZoom() {
+      const img = document.getElementById('previewImage');
+      const txt = document.getElementById('zoomBtnText');
+      if (!img) return;
+      isImageZoomed = !isImageZoomed;
+      if (isImageZoomed) {
+        img.className = 'w-[180%] max-w-none h-auto rounded-lg shadow-sm transition-all';
+        if (txt) txt.textContent = '標準';
+      } else {
+        img.className = 'max-h-[420px] w-auto object-contain rounded-lg shadow-sm transition-all';
+        if (txt) txt.textContent = '拡大';
+      }
+    }
+
+    function setAiLoading(active, title = 'AIが表の数字と矢印を解析中...') {
+      const overlay = document.getElementById('aiLoadingOverlay');
+      const titleEl = document.getElementById('aiLoadingTitle');
+      const subEl = document.getElementById('aiLoadingSubtext');
+      if (aiElapsedTimer) {
+        clearInterval(aiElapsedTimer);
+        aiElapsedTimer = null;
+      }
+      if (active) {
+        if (titleEl) titleEl.textContent = title;
+        let sec = 0;
+        if (subEl) subEl.textContent = '画像を最適化して高速読取を実行しています（0秒経過）';
+        overlay.classList.remove('hidden');
+        aiElapsedTimer = setInterval(() => {
+          sec++;
+          if (subEl) subEl.textContent = `AI解析を実行中...（${sec}秒経過）`;
+        }, 1000);
+      } else {
+        overlay.classList.add('hidden');
+      }
+    }
+
+    function cancelAiAnalysis() {
+      if (currentAiAbortController) {
+        currentAiAbortController.abort();
+        currentAiAbortController = null;
+      }
+      setAiLoading(false);
+      showToast('AI読み取り処理を中断しました', 'info');
+    }
+
+    async function callGeminiVisionForTable(base64Data, mimeType, hintText = '') {
+      const apiKey = getActiveApiKey();
+      if (!apiKey) {
+        openApiKeyModal(true);
+        throw new Error('Gemini APIキーが設定されていません');
+      }
+
+      const defaultYear = (document.getElementById('editDate')?.value || '2026-12-01').slice(0, 4);
+      const staffOrderDesc = STAFF_LIST.map(s => `${s.id}(${s.name}, 1枠基準${s.slotTarget}/日計${s.dayTarget})`).join(', ');
+
+      const prompt = `あなたは製造現場の手書き「工数配置表」を高精度に読み取る専門AIです。
+画像内にある工数配置表を1日分または複数日分すべて読み取り、厳密なJSONのみで返してください。
+
+【作業者列の並び（左から右へ12名）】
+${staffOrderDesc}
+
+【時間枠（上から下へ）】
+A5 (8:00-10:00), A6 (10:00-12:00), P1 (13:00-15:00), P2 (15:00-17:00), P3 (17:00-19:00 残業枠・未記入なら0)
+
+【現場の重要読取ルール】
+1. 井波〜土野の11名は1枠110（4枠合計440）、右端の川口のみ1枠80（4枠合計320）が基準です。手書きの紛らわしい数字（110と111、107と109等）は縦計の基準440/320に最も整合する数値へ補正してください。
+2. 継続ロットを示す下向き矢印（↓）が書かれているセルは文字列 "↓" として出力してください。
+3. 打ち消し線（横線・二重線）で消された数字は無視し、書き直された数字や丸囲み数字を採用してください。
+4. 空欄は 0 としてください。
+5. 日付の年が省略されている場合は ${defaultYear} 年として YYYY-MM-DD 形式で出力してください。
+${hintText}
+
+【出力JSONスキーマ（JSON以外の文章やMarkdownコードブロックは不要）】
+{
+  "notes": "読み取りや基準値補正の簡潔なメモ（日本語）",
+  "days": [
+    {
+      "date": "YYYY-MM-DD",
+      "dayOfWeek": "月",
+      "slots": {
+        "A5": { "inami": 110, "okada": 110, "tsukada": 110, "harihara": 110, "nishimura": 110, "yamamoto": 110, "gia": 110, "hashino": 110, "nakanishi": 110, "rudy": 110, "tsuchino": 110, "kawaguchi": 80 },
+        "A6": { "inami": 110, "okada": 110, "tsukada": 110, "harihara": 110, "nishimura": 110, "yamamoto": 110, "gia": 110, "hashino": 110, "nakanishi": 110, "rudy": 110, "tsuchino": 110, "kawaguchi": 80 },
+        "P1": { "inami": 110, "okada": 110, "tsukada": 110, "harihara": 110, "nishimura": 110, "yamamoto": 110, "gia": 110, "hashino": 110, "nakanishi": 110, "rudy": 110, "tsuchino": 110, "kawaguchi": 80 },
+        "P2": { "inami": 110, "okada": 110, "tsukada": 110, "harihara": 110, "nishimura": 110, "yamamoto": 110, "gia": 110, "hashino": 110, "nakanishi": 110, "rudy": 110, "tsuchino": 110, "kawaguchi": 80 },
+        "P3": { "inami": 0, "okada": 0, "tsukada": 0, "harihara": 0, "nishimura": 0, "yamamoto": 0, "gia": 0, "hashino": 0, "nakanishi": 0, "rudy": 0, "tsuchino": 0, "kawaguchi": 0 }
+      }
+    }
+  ]
+}`;
+
+      currentAiAbortController = new AbortController();
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: currentAiAbortController.signal,
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json'
+          }
+        })
+      });
+
+      if (!response.ok) {
+        const errBody = await response.text();
+        throw new Error(`APIエラー (${response.status}): ${errBody.slice(0, 180)}`);
+      }
+
+      const data = await response.json();
+      const textOut = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleanedJson = textOut.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      const parsed = JSON.parse(cleanedJson);
+      return parsed;
+    }
+
+    function normalizeAiDayObject(rawDay, fallbackDate) {
+      const slots = createBlankSlots();
+      TIME_SLOTS.forEach(slot => {
+        STAFF_LIST.forEach(staff => {
+          const val = rawDay?.slots?.[slot.id]?.[staff.id];
+          slots[slot.id][staff.id] = normalizeCellValue(val);
+        });
+      });
+      const dateVal = (rawDay?.date && /^\d{4}-\d{2}-\d{2}$/.test(rawDay.date)) ? rawDay.date : fallbackDate;
+      return {
+        date: dateVal,
+        dayOfWeek: rawDay?.dayOfWeek || getDayOfWeekString(dateVal),
+        slots
+      };
+    }
+
+    async function analyzeCurrentImage(customHint = '') {
+      if (!currentImageBase64) {
+        showToast('先に画像またはPDFを読み込んでください', 'error');
+        return;
+      }
+      setAiLoading(true, 'AIが表の数字と矢印を解析中...');
+      try {
+        const result = await callGeminiVisionForTable(currentImageBase64, currentImageMime, customHint);
+        const fallbackDate = document.getElementById('editDate').value;
+        const rawDays = Array.isArray(result?.days) ? result.days : [];
+        if (rawDays.length === 0) {
+          throw new Error('表データを検出できませんでした');
+        }
+
+        detectedBatchDays = rawDays.map(d => normalizeAiDayObject(d, fallbackDate));
+        selectDetectedBatchDay(0);
+
+        const notesBox = document.getElementById('aiNotesBox');
+        const notesText = document.getElementById('aiNotesText');
+        if (result.notes && notesBox && notesText) {
+          notesText.textContent = result.notes;
+          notesBox.classList.remove('hidden');
+        }
+        showToast(`AI読み取り完了！（${detectedBatchDays.length}日分を反映しました）`, 'success');
+      } catch (e) {
+        if (e.name !== 'AbortError') {
+          showToast('AI読取エラー: ' + e.message, 'error');
+        }
+      } finally {
+        setAiLoading(false);
+        currentAiAbortController = null;
+      }
+    }
+
+    async function analyzeSplitLeftRight() {
+      const imgEl = document.getElementById('previewImage');
+      if (!imgEl || !imgEl.src) {
+        showToast('先に画像を読み込んでください', 'error');
+        return;
+      }
+      setAiLoading(true, 'A4シートを左右分割して順番に読取中（左列 1/2）...');
+      try {
+        const img = new Image();
+        img.src = imgEl.src;
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+        });
+
+        const halfW = Math.floor(img.naturalWidth / 2);
+        const fullH = img.naturalHeight;
+
+        const cropToBase64 = (sx, sw) => {
+          const c = document.createElement('canvas');
+          c.width = sw;
+          c.height = fullH;
+          c.getContext('2d').drawImage(img, sx, 0, sw, fullH, 0, 0, sw, fullH);
+          return c.toDataURL('image/jpeg', 0.92).split(',')[1];
+        };
+
+        const leftB64 = cropToBase64(0, Math.min(img.naturalWidth, halfW + 40));
+        const resLeft = await callGeminiVisionForTable(leftB64, 'image/jpeg', 'これはA4まとめシートの【左側列】です。縦に並んだすべての日程を読み取ってください。');
+
+        setAiLoading(true, 'A4シートを左右分割して順番に読取中（右列 2/2）...');
+        const rightStart = Math.max(0, halfW - 40);
+        const rightB64 = cropToBase64(rightStart, img.naturalWidth - rightStart);
+        const resRight = await callGeminiVisionForTable(rightB64, 'image/jpeg', 'これはA4まとめシートの【右側列】です。縦に並んだすべての日程を読み取ってください。');
+
+        const fallbackDate = document.getElementById('editDate').value;
+        const combined = [
+          ...(Array.isArray(resLeft?.days) ? resLeft.days : []),
+          ...(Array.isArray(resRight?.days) ? resRight.days : [])
+        ].map(d => normalizeAiDayObject(d, fallbackDate));
+
+        if (combined.length === 0) throw new Error('左右分割スキャンで日程を検出できませんでした');
+
+        detectedBatchDays = combined;
+        selectDetectedBatchDay(0);
+
+        const notesBox = document.getElementById('aiNotesBox');
+        const notesText = document.getElementById('aiNotesText');
+        if (notesBox && notesText) {
+          notesText.textContent = [resLeft?.notes, resRight?.notes].filter(Boolean).join('\n');
+          notesBox.classList.remove('hidden');
+        }
+        showToast(`左右分割読取完了！（合計 ${combined.length}日分 を検出しました）`, 'success');
+      } catch (e) {
+        if (e.name !== 'AbortError') {
+          showToast('分割読取エラー: ' + e.message, 'error');
+        }
+      } finally {
+        setAiLoading(false);
+        currentAiAbortController = null;
+      }
+    }
+
+    // =========================================================================
+    // 6.2 APPLE PENCIL DRAWING TOOLS & CANVAS RENDERING
+    // =========================================================================
+    function updatePencilPadP3BtnUI() {
+      const btn = document.getElementById('padP3ToggleBtn');
+      if (!btn) return;
+      if (pencilPadShowP3) {
+        btn.textContent = 'P3枠ON';
+        btn.className = 'px-2 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 border border-amber-400 cursor-pointer';
+      } else {
+        btn.textContent = '＋ P3枠';
+        btn.className = 'px-2 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 cursor-pointer';
+      }
+    }
+
+    function togglePalmRejectionMode() {
+      palmRejectionEnabled = !palmRejectionEnabled;
+      const btn = document.getElementById('palmRejectionToggleBtn');
+      const label = document.getElementById('palmRejectionLabel');
+      if (label) {
+        label.textContent = palmRejectionEnabled ? '手除けON' : '指描きOK';
+      }
+      if (btn) {
+        btn.className = palmRejectionEnabled
+          ? 'px-2 py-1 rounded-lg text-xs font-semibold bg-emerald-600/25 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/35 flex items-center gap-1 cursor-pointer'
+          : 'px-2 py-1 rounded-lg text-xs font-semibold bg-slate-700 text-slate-200 border border-slate-600 hover:bg-slate-600 flex items-center gap-1 cursor-pointer';
+      }
+      showToast(palmRejectionEnabled ? 'パームリジェクションON（Apple Pencil専用）' : '指やマウスでも描画できるようになりました', 'info');
+    }
+
+    function setPencilTool(tool) {
+      pencilTool = tool;
+      const map = {
+        black: 'toolPenBlackBtn',
+        red: 'toolPenRedBtn',
+        eraser: 'toolEraserBtn'
+      };
+      Object.entries(map).forEach(([k, id]) => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        if (k === tool) {
+          btn.className = 'px-2.5 py-1.5 rounded text-xs font-bold bg-indigo-600 text-white flex items-center gap-1 cursor-pointer';
+        } else {
+          btn.className = 'px-2.5 py-1.5 rounded text-xs font-semibold text-slate-300 hover:bg-slate-700 flex items-center gap-1 cursor-pointer';
+        }
+      });
+    }
+
+    function togglePencilPadP3() {
+      pencilPadShowP3 = !pencilPadShowP3;
+      updatePencilPadP3BtnUI();
+      if (padModalMode === 'numeric') {
+        renderNumericSheetTable();
+      } else {
+        redrawPencilCanvas();
+      }
+    }
+
+    function renderGridToBgCanvas() {
+      ensurePencilOffscreenCanvases();
+      const ctx = bgGridCanvas.getContext('2d');
+      ctx.clearRect(0, 0, PENCIL_W, PENCIL_H);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, PENCIL_W, PENCIL_H);
+
+      const padDate = document.getElementById('pencilPadTopDateInput')?.value || '';
+      const padDow = getDayOfWeekString(padDate);
+      const activeSlots = pencilPadShowP3 ? TIME_SLOTS : TIME_SLOTS.filter(s => s.id !== 'P3');
+
+      const marginX = 24;
+      const topY = 58;
+      const leftColW = 110;
+      const headerRow1H = 42;
+      const headerRow2H = 48;
+      const tableW = PENCIL_W - marginX * 2;
+      const colW = (tableW - leftColW) / STAFF_LIST.length;
+      const bodyStartY = topY + headerRow1H + headerRow2H;
+      const bodyH = PENCIL_H - bodyStartY - 24;
+      const rowH = bodyH / activeSlots.length;
+
+      // Sheet title & date
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 26px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`日付: ${padDate}（${padDow}）  工数配置 手書きシート`, marginX, 30);
+
+      // Header backgrounds
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(marginX, topY, tableW, headerRow1H);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(marginX, topY + headerRow1H, tableW, headerRow2H);
+
+      // Header labels
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 18px "Noto Sans JP", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('難易度', marginX + leftColW / 2, topY + headerRow1H / 2);
+      ctx.fillText('枠 / 作業者', marginX + leftColW / 2, topY + headerRow1H + headerRow2H / 2);
+
+      STAFF_LIST.forEach((staff, idx) => {
+        const x = marginX + leftColW + idx * colW;
+        if (staff.id === 'kawaguchi') {
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillRect(x, topY, colW, headerRow1H + headerRow2H);
+        }
+        ctx.fillStyle = '#b45309';
+        ctx.font = 'bold 20px "Inter", "Noto Sans JP", sans-serif';
+        ctx.fillText(staff.rank, x + colW / 2, topY + headerRow1H / 2);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 21px "Noto Sans JP", sans-serif';
+        ctx.fillText(staff.name, x + colW / 2, topY + headerRow1H + headerRow2H / 2);
+      });
+
+      // Slot labels & subtle target guide in each cell
+      activeSlots.forEach((slot, rIdx) => {
+        const y = bodyStartY + rIdx * rowH;
+        ctx.fillStyle = slot.id === 'P3' ? '#fffbeb' : '#f8fafc';
+        ctx.fillRect(marginX, y, leftColW, rowH);
+
+        ctx.fillStyle = slot.id === 'P3' ? '#b45309' : '#0f172a';
+        ctx.font = 'bold 24px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(slot.label, marginX + leftColW / 2, y + rowH / 2 - 12);
+        ctx.fillStyle = '#64748b';
+        ctx.font = '14px "Inter", sans-serif';
+        ctx.fillText(slot.time, marginX + leftColW / 2, y + rowH / 2 + 16);
+
+        STAFF_LIST.forEach((staff, cIdx) => {
+          const cx = marginX + leftColW + cIdx * colW;
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '13px "Inter", sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(String(staff.slotTarget), cx + colW - 8, y + 18);
+        });
+      });
+
+      // Grid lines
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(marginX, topY, tableW, headerRow1H + headerRow2H + bodyH);
+
+      ctx.beginPath();
+      // Horizontal lines
+      ctx.moveTo(marginX, topY + headerRow1H);
+      ctx.lineTo(marginX + tableW, topY + headerRow1H);
+      ctx.moveTo(marginX, bodyStartY);
+      ctx.lineTo(marginX + tableW, bodyStartY);
+      activeSlots.forEach((_, rIdx) => {
+        if (rIdx > 0) {
+          const y = bodyStartY + rIdx * rowH;
+          ctx.moveTo(marginX, y);
+          ctx.lineTo(marginX + tableW, y);
+        }
+      });
+      // Vertical lines
+      ctx.moveTo(marginX + leftColW, topY);
+      ctx.lineTo(marginX + leftColW, topY + headerRow1H + headerRow2H + bodyH);
+      STAFF_LIST.forEach((_, cIdx) => {
+        if (cIdx > 0) {
+          const x = marginX + leftColW + cIdx * colW;
+          ctx.moveTo(x, topY);
+          ctx.lineTo(x, topY + headerRow1H + headerRow2H + bodyH);
+        }
+      });
+      ctx.stroke();
+    }
+
+    function renderInkLayerFromStrokes() {
+      ensurePencilOffscreenCanvases();
+      const ctx = inkLayerCanvas.getContext('2d');
+      ctx.clearRect(0, 0, PENCIL_W, PENCIL_H);
+      pencilStrokes.forEach(stroke => drawSingleStroke(ctx, stroke));
+    }
+
+    function drawSingleStroke(ctx, stroke) {
+      if (!stroke || !stroke.points || stroke.points.length === 0) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (stroke.tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.lineWidth = 28;
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = stroke.tool === 'red' ? '#dc2626' : '#0f172a';
+        ctx.lineWidth = stroke.tool === 'red' ? 5.5 : 4.8;
+      }
+      ctx.beginPath();
+      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+      for (let i = 1; i < stroke.points.length; i++) {
+        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function compositePencilCanvas() {
+      const canvas = document.getElementById('pencilHandwritingCanvas');
+      if (!canvas) return;
+      ensurePencilOffscreenCanvases();
+      if (canvas.width !== PENCIL_W || canvas.height !== PENCIL_H) {
+        canvas.width = PENCIL_W;
+        canvas.height = PENCIL_H;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, PENCIL_W, PENCIL_H);
+      ctx.drawImage(bgGridCanvas, 0, 0);
+      ctx.drawImage(inkLayerCanvas, 0, 0);
+    }
+
+    function redrawPencilCanvas() {
+      renderGridToBgCanvas();
+      renderInkLayerFromStrokes();
+      compositePencilCanvas();
+    }
+
+    function getCanvasCoords(canvas, clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    function initPencilCanvasEvents() {
+      const canvas = document.getElementById('pencilHandwritingCanvas');
+      const modal = document.getElementById('pencilPadModal');
+      if (!canvas || !modal) return;
+
+      // Prevent Safari / iPadOS rubber-band scrolling while writing
+      const preventTouchScroll = (e) => {
+        if (e.target === canvas || e.target.id === 'pencilCanvasWrapper') {
+          e.preventDefault();
+        }
+      };
+      modal.addEventListener('touchstart', preventTouchScroll, { passive: false });
+      modal.addEventListener('touchmove', preventTouchScroll, { passive: false });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (palmRejectionEnabled && e.pointerType === 'touch') return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        isDrawingPencil = true;
+        activePointerId = e.pointerId;
+        const pt = getCanvasCoords(canvas, e.clientX, e.clientY);
+        currentStroke = { tool: pencilTool, points: [pt] };
+        pencilStrokes.push(currentStroke);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!isDrawingPencil || e.pointerId !== activePointerId || !currentStroke) return;
+        e.preventDefault();
+        const pt = getCanvasCoords(canvas, e.clientX, e.clientY);
+        const prev = currentStroke.points[currentStroke.points.length - 1];
+        currentStroke.points.push(pt);
+
+        // Incremental draw onto ink layer for zero-lag performance
+        ensurePencilOffscreenCanvases();
+        const inkCtx = inkLayerCanvas.getContext('2d');
+        drawSingleStroke(inkCtx, { tool: currentStroke.tool, points: [prev, pt] });
+        compositePencilCanvas();
+      });
+
+      const endStroke = (e) => {
+        if (e.pointerId !== activePointerId) return;
+        isDrawingPencil = false;
+        activePointerId = null;
+        currentStroke = null;
+      };
+      canvas.addEventListener('pointerup', endStroke);
+      canvas.addEventListener('pointercancel', endStroke);
+    }
+
+    function undoPencilStroke() {
+      if (pencilStrokes.length === 0) return;
+      pencilStrokes.pop();
+      renderInkLayerFromStrokes();
+      compositePencilCanvas();
+    }
+
+    function clearPencilCanvas() {
+      pencilStrokes = [];
+      renderInkLayerFromStrokes();
+      compositePencilCanvas();
+      showToast('手書きインクを全消去しました', 'info');
+    }
+
+    async function submitPencilCanvasToAi() {
+      const canvas = document.getElementById('pencilHandwritingCanvas');
+      if (!canvas) return;
+      compositePencilCanvas();
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      const padDate = document.getElementById('pencilPadTopDateInput')?.value || '';
+      closePencilPadModal();
+      setPreviewImageDataUrl(dataUrl, `Apple Pencil手書き (${padDate})`);
+      await analyzeCurrentImage(`この画像はApple Pencilで書かれた1日分（${padDate}）の手書きシートです。日付は必ず ${padDate} として返してください。`);
+    }
+
+    // =========================================================================
+    // 7. EXCEL EXPORT, IPAD .WEBLOC LAUNCHER & HTML DOWNLOAD
+    // =========================================================================
+    function exportToExcel() {
+      if (typeof XLSX === 'undefined') {
+        showToast('Excel出力ライブラリの読み込みに失敗しました', 'error');
+        return;
+      }
+      try {
+        const wb = XLSX.utils.book_new();
+
+        // Sheet 1: Pattern 1 Accumulated Data
+        const header1 = ['日付', '曜日', '枠', ...STAFF_LIST.map(s => s.name), '枠計'];
+        const rows1 = [header1];
+        accumulatedRecords.forEach(rec => {
+          const p3Active = hasActiveP3Data(rec.slots);
+          const slotsToExport = p3Active ? TIME_SLOTS : TIME_SLOTS.filter(s => s.id !== 'P3');
+          slotsToExport.forEach(slot => {
+            let rowSum = 0;
+            const vals = STAFF_LIST.map(staff => {
+              const v = rec.slots?.[slot.id]?.[staff.id] ?? 0;
+              if (typeof v === 'number' && !isNaN(v)) rowSum += v;
+              return v === 0 ? '' : v;
+            });
+            rows1.push([rec.date, rec.dayOfWeek, slot.label, ...vals, rowSum]);
+          });
+        });
+        const ws1 = XLSX.utils.aoa_to_sheet(rows1);
+        XLSX.utils.book_append_sheet(wb, ws1, '蓄積データ');
+
+        // Sheet 2: Daily Summary
+        const totalDayTarget = getTotalDayTarget();
+        const header2 = ['日付', '曜日', '稼働区分', ...STAFF_LIST.map(s => s.name), '日計', `基準差(${totalDayTarget})`];
+        const rows2 = [header2];
+        accumulatedRecords.forEach(rec => {
+          const p3Active = hasActiveP3Data(rec.slots);
+          let grand = 0;
+          const sums = STAFF_LIST.map(staff => {
+            let s = 0;
+            TIME_SLOTS.forEach(slot => {
+              const v = rec.slots?.[slot.id]?.[staff.id];
+              if (typeof v === 'number' && !isNaN(v)) s += v;
+            });
+            grand += s;
+            return s;
+          });
+          rows2.push([rec.date, rec.dayOfWeek, p3Active ? 'P3残業' : 'P2定時', ...sums, grand, grand - totalDayTarget]);
+        });
+        const ws2 = XLSX.utils.aoa_to_sheet(rows2);
+        XLSX.utils.book_append_sheet(wb, ws2, '日別集計サマリー');
+
+        XLSX.writeFile(wb, `工数配置データ_蓄積_${new Date().toISOString().slice(0, 10)}.xlsx`);
+        showToast('Excelファイル（.xlsx）を出力しました！', 'success');
+      } catch (e) {
+        showToast('Excel出力に失敗しました: ' + e.message, 'error');
+      }
+    }
+
+    function downloadIpadWeblocLauncher() {
+      try {
+        let fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const currentKey = getActiveApiKey();
+        if (currentKey) {
+          fullHtml = fullHtml.replace(
+            "let runtimeFallbackApiKey = '';",
+            `let runtimeFallbackApiKey = ${JSON.stringify(currentKey)};`
+          );
+        }
+        if (Array.isArray(accumulatedRecords) && accumulatedRecords.length > 0) {
+          const safeRecordsLiteral = JSON.stringify(accumulatedRecords, null, 2);
+          fullHtml = fullHtml.replace(
+            /const INITIAL_SAMPLE_DATA = \[[\s\S]*?\n    \];/,
+            `const INITIAL_SAMPLE_DATA = ${safeRecordsLiteral};`
+          );
+        }
+        const safeRanksLiteral = JSON.stringify(getStaffRanksMap());
+        fullHtml = fullHtml.replace(
+          "let runtimeStaffRanksOverride = null;",
+          `let runtimeStaffRanksOverride = ${safeRanksLiteral};`
+        );
+        const safeSettingsLiteral = JSON.stringify(getStaffSettingsMap());
+        fullHtml = fullHtml.replace(
+          "let runtimeStaffSettingsOverride = null;",
+          `let runtimeStaffSettingsOverride = ${safeSettingsLiteral};`
+        );
+
+        const encodedDataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(fullHtml);
+        const weblocContent = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n  <key>URL</key>\n  <string>${encodedDataUrl}</string>\n</dict>\n</plist>\n`;
+
+        const blob = new Blob([weblocContent], { type: 'application/x-apple-aspen-config' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'iPad用_工数配置アプリ起動_v1.20.webloc';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('iPad起動ファイル（.webloc）を保存しました！最新の蓄積データ・作業者設定・APIキーが同梱されています', 'success');
+      } catch (e) {
+        showToast('iPad起動ファイルの生成に失敗しました: ' + e.message, 'error');
+      }
+    }
+
+    function downloadAppHtml() {
+      try {
+        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '工数配置管理アプリ_v1.20.html';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('アプリ本体（工数配置管理アプリ_v1.20.html）を保存しました！', 'success');
+      } catch (e) {
+        showToast('HTMLファイルの保存に失敗しました: ' + e.message, 'error');
+      }
+    }
+
+    // =========================================================================
+    // 8. TOAST NOTIFICATIONS & CONFIRM MODAL
+    // =========================================================================
+    let confirmModalCallback = null;
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirmModalTitle').textContent = title;
+      document.getElementById('confirmModalMessage').textContent = message;
+      confirmModalCallback = onConfirm;
+      const actionBtn = document.getElementById('confirmModalActionBtn');
+      actionBtn.onclick = () => {
+        const cb = confirmModalCallback;
+        closeConfirmModal();
+        if (typeof cb === 'function') cb();
+      };
+      document.getElementById('confirmModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      confirmModalCallback = null;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-slate-800 text-white border-slate-700'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-semibold transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    // =========================================================================
+    // 9. APP INITIALIZATION
+    // =========================================================================
+    window.onload = function() {
+      loadStaffRanksFromStorage();
+      loadRecordsFromStorage();
+      initEditorTableStructure();
+      setNextSuggestedDate();
+      updateEditorP3ButtonsUI();
+      renderEditorGrid();
+      renderAccumulatedTable();
+      renderSummaryTable();
+      updateApiKeyStatusUI();
+      setupDragAndDrop();
+      initPencilCanvasEvents();
+      initRememberedServerHandle();
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    };
+  </script>
+</body>
+</html>
